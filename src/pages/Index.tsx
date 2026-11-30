@@ -32,7 +32,6 @@ const UserProfileScreen = lazy(() => import('@/components/screens/UserProfileScr
 const CreatorDashboardScreen = lazy(() => import('@/components/screens/CreatorDashboardScreen').then(m => ({ default: m.CreatorDashboardScreen })));
 const FriendProfileScreen = lazy(() => import('@/components/screens/FriendProfileScreen').then(m => ({ default: m.FriendProfileScreen })));
 const CreatorProgramScreen = lazy(() => import('@/components/screens/CreatorProgramScreen').then(m => ({ default: m.CreatorProgramScreen })));
-const EditProfileScreen = lazy(() => import('@/components/screens/EditProfileScreen').then(m => ({ default: m.EditProfileScreen })));
 const AchievementsScreen = lazy(() => import('@/components/screens/AchievementsScreen').then(m => ({ default: m.AchievementsScreen })));
 const SalesSummaryScreen = lazy(() => import('@/components/screens/SalesSummaryScreen').then(m => ({ default: m.SalesSummaryScreen })));
 const SearchScreen = lazy(() => import('@/components/screens/SearchScreen').then(m => ({ default: m.SearchScreen })));
@@ -58,9 +57,12 @@ const PersonalInfoScreen = lazy(() => import('@/components/screens/PersonalInfoS
 const LoginSecurityScreen = lazy(() => import('@/components/screens/LoginSecurityScreen').then(m => ({ default: m.LoginSecurityScreen })));
 const PaymentSettingsScreen = lazy(() => import('@/components/screens/PaymentSettingsScreen').then(m => ({ default: m.PaymentSettingsScreen })));
 const NotificationSettingsScreen = lazy(() => import('@/components/screens/NotificationSettingsScreen').then(m => ({ default: m.NotificationSettingsScreen })));
+const HelpScreen = lazy(() => import('@/components/screens/HelpScreen').then(m => ({ default: m.HelpScreen })));
+const PrivacyPolicyScreen = lazy(() => import('@/components/screens/PrivacyPolicyScreen').then(m => ({ default: m.PrivacyPolicyScreen })));
+const TermsOfUseScreen = lazy(() => import('@/components/screens/TermsOfUseScreen').then(m => ({ default: m.TermsOfUseScreen })));
+const ReferFriendScreen = lazy(() => import('@/components/screens/ReferFriendScreen').then(m => ({ default: m.ReferFriendScreen })));
 const LanguageScreen = lazy(() => import('@/components/screens/LanguageScreen').then(m => ({ default: m.LanguageScreen })));
 const HelpCenterScreen = lazy(() => import('@/components/screens/HelpCenterScreen').then(m => ({ default: m.HelpCenterScreen })));
-const CartScreen = lazy(() => import('@/components/screens/CartScreen').then(m => ({ default: m.CartScreen })));
 const PurchasesScreen = lazy(() => import('@/components/screens/PurchasesScreen').then(m => ({ default: m.PurchasesScreen })));
 const SubscriptionScreen = lazy(() => import('@/components/screens/SubscriptionScreen').then(m => ({ default: m.SubscriptionScreen })));
 const GoalsSettingsScreen = lazy(() => import('@/components/screens/GoalsSettingsScreen').then(m => ({ default: m.GoalsSettingsScreen })));
@@ -76,6 +78,7 @@ import { buildSyntheticMarketplaceDataset } from '@/lib/syntheticMarketplaceData
 import { resolveTripThumbnailImages } from '@/lib/coverImageResolver';
 import { differenceInDays, addDays, format } from 'date-fns';
 import { formatLocalDate, parseLocalDate } from '@/lib/localDate';
+import { toast } from 'sonner';
 import { ptBR } from 'date-fns/locale';
 import { visitedCountries } from '@/data/visitedCountries';
 
@@ -89,7 +92,7 @@ const ScreenFallback = () => (
   </div>
 );
 
-type ProfileSubScreen = 'main' | 'profile' | 'user' | 'creator' | 'friend' | 'creator-program' | 'edit' | 'achievements' | 'sales' | 'find-people' | 'top-creators' | 'settings' | 'account' | 'blocked-users' | 'personal-info' | 'login-security' | 'payment-settings' | 'notification-settings' | 'language' | 'help-center' | 'purchases' | 'subscription' | 'goals';
+type ProfileSubScreen = 'main' | 'profile' | 'user' | 'creator' | 'friend' | 'creator-program' | 'achievements' | 'sales' | 'find-people' | 'top-creators' | 'settings' | 'account' | 'blocked-users' | 'personal-info' | 'login-security' | 'payment-settings' | 'notification-settings' | 'language' | 'help' | 'help-faq' | 'help-center' | 'purchases' | 'subscription' | 'goals' | 'terms-of-use' | 'privacy-policy' | 'refer-friend';
 
 const Index = () => {
   const navigate = useNavigate();
@@ -306,7 +309,6 @@ const Index = () => {
   const [purchasedItineraryId, setPurchasedItineraryId] = useState<number | null>(null);
   const [selectedCreator, setSelectedCreator] = useState<CreatorProfileData | null>(null);
   const [selectedFriend, setSelectedFriend] = useState<FriendProfileData | null>(null);
-  const [showCart, setShowCart] = useState(false);
   const [showSimilarTravelers, setShowSimilarTravelers] = useState(false);
   const [itineraryList, setItineraryList] = useState<{ title: string; items: ItineraryListItem[] } | null>(null);
 
@@ -332,7 +334,6 @@ const Index = () => {
       showNotifications ? 'notif' : '',
       showAIAssistant ? 'ai' : '',
       showAIHistory ? 'aih' : '',
-      showCart ? 'cart' : '',
       showTripReminders ? 'trip-reminders' : '',
       showPromoDetail ? 'promo' : '',
       showSimilarTravelers ? 'similar' : '',
@@ -345,7 +346,7 @@ const Index = () => {
     activeTab, profileSubScreen, selectedCreator, selectedFriend, selectedItinerary,
     activeUserItineraryId, activeUserItineraryRole, creatorDashboardItinerary,
     selectedExperienceId, destinationList, showSearch, showChat, showNotifications,
-    showAIAssistant, showAIHistory, showCart, showTripReminders, showPromoDetail,
+    showAIAssistant, showAIHistory, showTripReminders, showPromoDetail,
     showSimilarTravelers, newItineraryData, itineraryList, creatorEditingItinerary,
     activeUserItineraryReadOnlyMode,
   ]);
@@ -377,7 +378,6 @@ const Index = () => {
     showNotifications,
     showAIAssistant,
     showAIHistory,
-    showCart,
     showTripReminders,
     showPromoDetail,
     showSimilarTravelers,
@@ -421,7 +421,6 @@ const Index = () => {
     setShowNotifications(snap.showNotifications);
     setShowAIAssistant(snap.showAIAssistant);
     setShowAIHistory(snap.showAIHistory);
-    setShowCart(snap.showCart);
     setShowTripReminders(snap.showTripReminders);
     setShowPromoDetail(snap.showPromoDetail);
     setShowSimilarTravelers(snap.showSimilarTravelers);
@@ -1194,7 +1193,35 @@ const Index = () => {
                   resetStack();
                   setPurchasedItineraryId(id);
                   setSelectedItinerary(plannerDataset);
+                  return;
                 }
+                // Roteiro vindo do banco (sem dataset estático): abre a cópia do comprador
+                // criada no checkout, aplicando as datas escolhidas.
+                void (async () => {
+                  try {
+                    const { listMyItineraries } = await import('@/lib/itinerariesApi');
+                    const mine = await listMyItineraries();
+                    const copy = mine.find((it) => it.sourceItineraryId === String(id));
+                    if (!copy) {
+                      toast.error('Não foi possível abrir o roteiro. Ele está em Minhas viagens.');
+                      return;
+                    }
+                    let opened = copy;
+                    if (newStartDate && newEndDate) {
+                      const startDate = formatLocalDate(newStartDate);
+                      const endDate = formatLocalDate(newEndDate);
+                      await updateItinerary(copy.id, { startDate, endDate });
+                      opened = { ...copy, startDate, endDate };
+                    }
+                    resetStack();
+                    setInjectedMarketplaceDataset(null);
+                    setSelectedItinerary(null);
+                    handleUserItineraryClick(opened);
+                  } catch (e) {
+                    console.error('[Index] abrir roteiro comprado falhou', e);
+                    toast.error('Não foi possível abrir o roteiro. Ele está em Minhas viagens.');
+                  }
+                })();
               }}
               onViewCreator={(author, authorImage, authorUserId, authorUsername) => {
                 if (navigatedFromFriendProfile && selectedFriend) {
@@ -1245,7 +1272,7 @@ const Index = () => {
             itineraryId={selectedItinerary.id}
             isPurchased={purchasedItineraryId === selectedItinerary.id}
             onBack={wrapBack(() => {
-              // A cópia editável do comprador já é criada por `recordPurchase` (ensureBuyerCopy)
+              // A cópia editável do comprador já é criada por `ensureBuyerCopy`
               // no momento do checkout — não recriamos aqui para evitar duplicatas.
               handleItineraryBack(true);
             }, { skipStack: navigatedFromStandaloneProfile })}
@@ -1382,23 +1409,6 @@ const Index = () => {
     );
   }
 
-  // Show cart screen
-  if (showCart) {
-    return (
-      <div className="min-h-screen bg-background w-full">
-        <div className="w-full bg-background min-h-screen overflow-x-clip">
-          <CartScreen
-            onBack={wrapBack(() => setShowCart(false))}
-            onResumeCheckout={(id) => {
-              setShowCart(false);
-              handleMarketplaceItineraryClick(id);
-            }}
-          />
-        </div>
-      </div>
-    );
-  }
-
   if (showChat) {
     return (
       <div className="min-h-screen bg-background w-full">
@@ -1494,7 +1504,6 @@ const Index = () => {
             onNavigateToAI={() => { setShowNotifications(false); setShowAIAssistant(true); setNavigatedFromNotifications(true); }}
             onNavigateToTripReminders={() => { setShowNotifications(false); setShowTripReminders(true); setNavigatedFromNotifications(true); }}
             onNavigateToPromo={() => { setShowNotifications(false); setShowPromoDetail(true); setNavigatedFromNotifications(true); }}
-            onNavigateToCart={() => { setShowNotifications(false); setShowCart(true); setNavigatedFromNotifications(true); }}
             onNavigateToPurchases={() => { setShowNotifications(false); setProfileSubScreen('purchases'); setNavigatedFromNotifications(true); }}
           />
         </div>
@@ -1594,7 +1603,7 @@ const Index = () => {
           <div className="w-full bg-background min-h-screen overflow-x-clip">
             <UserProfileScreen
               onBack={wrapBack(() => setProfileSubScreen('main'))}
-              onEditProfile={() => setProfileSubScreen('edit')}
+              onEditProfile={() => setProfileSubScreen('personal-info')}
               onViewCreatorProgram={() => { setCreatorProgramOrigin('profile'); setProfileSubScreen('creator-program'); }}
               onChatClick={() => setShowChat(true)}
               onFindPeople={() => setProfileSubScreen('find-people')}
@@ -1611,7 +1620,7 @@ const Index = () => {
           <div className="w-full bg-background min-h-screen overflow-x-clip">
             <CreatorDashboardScreen
               onBack={wrapBack(() => setProfileSubScreen('main'))}
-              onEditProfile={() => setProfileSubScreen('edit')}
+              onEditProfile={() => setProfileSubScreen('personal-info')}
               onViewSales={() => setProfileSubScreen('sales')}
             />
           </div>
@@ -1676,18 +1685,6 @@ const Index = () => {
         </div>
       );
     }
-    if (profileSubScreen === 'edit') {
-      return (
-        <div className="min-h-screen bg-background w-full">
-          <div className="w-full bg-background min-h-screen overflow-x-clip">
-            <EditProfileScreen
-              onBack={wrapBack(() => setProfileSubScreen('user'))}
-              onSave={() => setProfileSubScreen('user')}
-            />
-          </div>
-        </div>
-      );
-    }
     if (profileSubScreen === 'achievements') {
       return (
         <div className="min-h-screen bg-background w-full">
@@ -1726,7 +1723,6 @@ const Index = () => {
       'settings': {
         component: <SettingsScreen
           onBack={wrapBack(() => setProfileSubScreen('user'))}
-          onEditProfile={() => setProfileSubScreen('edit')}
           onNavigate={(key) => { if (key === 'subscription') setSubscriptionOrigin('profile'); setProfileSubScreen(key as ProfileSubScreen); }}
         />
       },
@@ -1744,8 +1740,13 @@ const Index = () => {
       'payment-settings': { component: <PaymentSettingsScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
       'notification-settings': { component: <NotificationSettingsScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
       'language': { component: <LanguageScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
+      'help': { component: <HelpScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onOpenFAQ={() => setProfileSubScreen('help-faq')} /> },
+      'help-faq': { component: <HelpCenterScreen onBack={wrapBack(() => setProfileSubScreen('help'))} /> },
       'help-center': { component: <HelpCenterScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
-      'purchases': { component: <PurchasesScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onNavigateToItinerary={(id) => { setProfileSubScreen('main'); handleItineraryClick(id); setNavigatedFromPurchases(true); }} onResumeCheckout={(id) => { setResumeCheckoutId(id); handleItineraryClick(id); setNavigatedFromPurchases(true); }} /> },
+      'terms-of-use': { component: <TermsOfUseScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
+      'privacy-policy': { component: <PrivacyPolicyScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
+      'refer-friend': { component: <ReferFriendScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
+      'purchases': { component: <PurchasesScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onNavigateToItinerary={(id) => { setProfileSubScreen('main'); handleItineraryClick(id); setNavigatedFromPurchases(true); }} onResumeCheckout={(id) => { setResumeCheckoutId(id); handleItineraryClick(id); setNavigatedFromPurchases(true); }} onExplore={() => { resetStack(); setProfileSubScreen('main'); setActiveTab('store'); }} /> },
       'subscription': {
         component: <SubscriptionScreen onBack={wrapBack(() => {
           if (subscriptionOrigin === 'trips') {

@@ -1,219 +1,182 @@
-import { useEffect, useState } from 'react';
-import { Plane } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { toast } from 'sonner';
 import { Icon } from '@/components/ui/Icon';
+import { useBackHandler } from '@/lib/backStack';
+import { formatBRL, type PaymentReceipt } from '@/lib/payment';
 
 interface PurchaseSuccessScreenProps {
-  itineraryTitle: string;
+  itinerary: { title: string; image: string; author: string; authorImage?: string; price: number };
+  receipt: PaymentReceipt;
   onViewItinerary: () => void;
   onClose: () => void;
 }
 
-export function PurchaseSuccessScreen({ itineraryTitle, onViewItinerary, onClose }: PurchaseSuccessScreenProps) {
-  // Phases:
-  // 'initial' — nothing yet
-  // 'orbit'   — plane flies around drawing a green circle
-  // 'fill'    — green circle expands to fill the whole screen
-  // 'check'   — circle turns white, check appears in green inside it
-  // 'reveal'  — text + buttons appear
-  const [phase, setPhase] = useState<'initial' | 'orbit' | 'fill' | 'check' | 'reveal'>('initial');
+/** "27 de nov 2026" */
+function formatDate(iso: string) {
+  const d = new Date(iso);
+  const month = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  return `${String(d.getDate()).padStart(2, '0')} de ${month} ${d.getFullYear()}`;
+}
 
-  useEffect(() => {
-    const t1 = setTimeout(() => setPhase('orbit'), 200);
-    const t2 = setTimeout(() => setPhase('fill'), 2000); // after one full loop
-    const t3 = setTimeout(() => setPhase('check'), 2750); // after fill
-    const t4 = setTimeout(() => setPhase('reveal'), 3300);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-      clearTimeout(t4);
-    };
-  }, []);
+function BrandLogo({ brand }: { brand: string | null }) {
+  const b = (brand ?? '').toUpperCase();
+  if (b === 'MASTERCARD') {
+    return (
+      <span className="flex" aria-label="Mastercard">
+        <span className="w-[14px] h-[14px] rounded-full bg-[#EB001B]" />
+        <span className="w-[14px] h-[14px] rounded-full bg-[#F79E1B] -ml-[5px] opacity-95" />
+      </span>
+    );
+  }
+  if (b === 'VISA') {
+    return (
+      <span className="text-[13px] font-extrabold italic tracking-tight text-[#1A1F71]" aria-label="Visa">
+        VISA
+      </span>
+    );
+  }
+  return <Icon name="credit_card" size={18} style={{ color: '#141530' }} />;
+}
 
-  const isOrbiting = phase === 'orbit' || phase === 'fill' || phase === 'check' || phase === 'reveal';
-  const drewOrbit = isOrbiting;
-  const isFilled = phase === 'fill' || phase === 'check' || phase === 'reveal';
-  const isCheckPhase = phase === 'check' || phase === 'reveal';
-  const showContent = phase === 'reveal';
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 text-[14px]">
+      <span className="text-[#141530] whitespace-nowrap">{label}</span>
+      <span className="text-[#646464] font-medium text-right min-w-0">{children}</span>
+    </div>
+  );
+}
 
-  const STAGE = 200;
-  const CENTER = STAGE / 2;
-  const RADIUS = 70;
+const Separator = () => <div className="h-px w-full bg-[#E7E7EE]" />;
 
-  // Orbit path — full circle starting at the top, clockwise
-  const ORBIT_PATH = `M ${CENTER} ${CENTER - RADIUS}
-    a ${RADIUS} ${RADIUS} 0 1 1 0 ${RADIUS * 2}
-    a ${RADIUS} ${RADIUS} 0 1 1 0 ${-RADIUS * 2} Z`;
+/** "Tudo certo com sua compra!" (Figma "Compra confirmada"). */
+export function PurchaseSuccessScreen({ itinerary, receipt, onViewItinerary, onClose }: PurchaseSuccessScreenProps) {
+  // Fechar (X / gesto de voltar) leva para fora do checkout.
+  useBackHandler(onClose, true);
+
+  const isCard = receipt.method === 'card';
+  const hasDiscount = receipt.discountBRL > 0;
+  const hasFee = receipt.feeBRL > 0;
+
+  const copyId = async () => {
+    try {
+      await navigator.clipboard.writeText(receipt.transactionId);
+      toast.success('ID copiado');
+    } catch {
+      toast.error('Não foi possível copiar');
+    }
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: '#00000020' }}>
-      <div className="w-full w-full h-[100dvh] flex flex-col items-center justify-center px-8 text-center mx-auto relative overflow-hidden shadow-2xl" style={{ background: '#7aad2a' }}>
-        {/* Expanding green that takes over the whole screen */}
-        <div
-          className="absolute rounded-full pointer-events-none"
-          style={{
-            width: RADIUS * 2,
-            height: RADIUS * 2,
-            background: '#6FA022',
-            top: '50%',
-            left: '50%',
-            transform: `translate(-50%, -50%) scale(${isFilled ? 12 : 0})`,
-            opacity: isFilled ? 1 : 0,
-            transition: 'transform 0.75s cubic-bezier(0.65, 0, 0.35, 1), opacity 0.3s ease-out',
-          }}
-        />
+    <div className="min-h-[100dvh] bg-[#F2F2F2] flex flex-col">
+      <header className="px-4">
+        <div className="flex justify-end" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
+          <button onClick={onClose} aria-label="Fechar" className="w-10 h-10 flex items-center justify-center active:scale-95">
+            <Icon name="close" size={24} style={{ color: '#141530' }} />
+          </button>
+        </div>
+      </header>
 
-        {/* Flight stage */}
-        <div
-          className="relative z-10 mb-10 flex items-center justify-center"
-          style={{ width: STAGE, height: STAGE }}
-        >
-          <svg
-            className="absolute inset-0"
-            width={STAGE}
-            height={STAGE}
-            viewBox={`0 0 ${STAGE} ${STAGE}`}
-            style={{ overflow: 'visible' }}
-          >
-            <defs>
-              <path id="orbitPath" d={ORBIT_PATH} />
-            </defs>
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-40 flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
+          <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: '#3C8622' }}>
+            <Check size={34} color="#fff" strokeWidth={3} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <h1 className="text-[24px] font-bold text-[#141530] leading-tight my-0">Tudo certo com sua compra!</h1>
+            <p className="text-[16px] font-medium text-[#646464] my-0">Seu roteiro já está disponível.</p>
+          </div>
+        </div>
 
-            {/* The green circle being drawn by the plane (fades out when fill takes over) */}
-            <circle
-              cx={CENTER}
-              cy={CENTER}
-              r={RADIUS}
-              fill="none"
-              stroke="#9DCC36"
-              strokeWidth={5}
-              strokeLinecap="round"
-              strokeDasharray={2 * Math.PI * RADIUS}
-              strokeDashoffset={drewOrbit ? 0 : 2 * Math.PI * RADIUS}
-              style={{
-                transition: drewOrbit
-                  ? 'stroke-dashoffset 1.7s cubic-bezier(0.45, 0, 0.55, 1), opacity 0.3s ease-out'
-                  : 'none',
-                opacity: isFilled ? 0 : 1,
-                transformOrigin: 'center',
-                transform: 'rotate(-90deg)',
-              }}
-            />
+        <div className="flex flex-col gap-4">
+          {/* Roteiro */}
+          <div className="rounded-2xl bg-white p-4 flex items-center gap-4">
+            <img src={itinerary.image} alt={itinerary.title} className="w-[88px] h-[88px] rounded-xl object-cover flex-shrink-0" />
+            <div className="flex-1 min-w-0 flex flex-col gap-3">
+              <p className="text-[16px] font-semibold text-[#141530] my-0 line-clamp-2">{itinerary.title}</p>
+              <div className="flex items-center gap-2 min-w-0">
+                {itinerary.authorImage && (
+                  <img src={itinerary.authorImage} alt="" className="w-[22px] h-[22px] rounded-full object-cover flex-shrink-0" />
+                )}
+                <span className="text-[14px] text-[#141530] truncate">{itinerary.author}</span>
+              </div>
+            </div>
+          </div>
 
-            {/* White circle revealed inside the green background */}
-            <circle
-              cx={CENTER}
-              cy={CENTER}
-              r={RADIUS}
-              fill="#ffffff"
-              style={{
-                opacity: isCheckPhase ? 1 : 0,
-                transformOrigin: 'center',
-                transform: isCheckPhase ? 'scale(1)' : 'scale(0.6)',
-                transition: 'opacity 0.4s ease-out, transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)',
-              }}
-            />
-
-            {/* Plane following the orbit (hidden once the fill starts) */}
-            <g
-              style={{
-                opacity: isFilled ? 0 : 1,
-                transition: 'opacity 0.25s ease-out',
-              }}
-            >
-              <g transform="translate(-12, -12)">
-                <foreignObject width="24" height="24">
-                  <Plane
-                    size={24}
-                    color="#9DCC36"
-                    strokeWidth={2.2}
-                    fill="#9DCC36"
-                    style={{ transform: 'rotate(45deg)' }}
-                  />
-                </foreignObject>
-              </g>
-              {isOrbiting && (
-                <animateMotion
-                  dur="1.7s"
-                  begin="0s"
-                  fill="freeze"
-                  rotate="auto"
-                  calcMode="spline"
-                  keyTimes="0;1"
-                  keySplines="0.45 0 0.55 1"
-                >
-                  <mpath href="#orbitPath" />
-                </animateMotion>
+          {/* Resumo da compra */}
+          <div className="rounded-2xl bg-white p-4 flex flex-col gap-6">
+            <h2 className="text-[16px] font-semibold text-[#141530] my-0">Resumo da compra</h2>
+            <div className="flex flex-col gap-4">
+              <Row label="Valor do roteiro">{formatBRL(itinerary.price)}</Row>
+              {hasDiscount && (
+                <>
+                  <Separator />
+                  <Row label={`Desconto${receipt.couponCode ? ` (${receipt.couponCode})` : ''}`}>
+                    <span style={{ color: '#516D12' }}>-{formatBRL(receipt.discountBRL)}</span>
+                  </Row>
+                </>
               )}
-            </g>
-          </svg>
+              <Separator />
+              <Row label="Taxas">
+                {formatBRL(receipt.feeBRL)}
+              </Row>
+              <Separator />
+              <Row label="Total pago">
+                <span className="font-bold text-[#141530]">{formatBRL(receipt.amountBRL)}</span>
+              </Row>
+            </div>
+          </div>
 
-          {/* Green check inside the white circle */}
-          <svg
-            width="64"
-            height="64"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#9DCC36"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="absolute"
-            style={{
-              strokeDasharray: 30,
-              strokeDashoffset: isCheckPhase ? 0 : 30,
-              opacity: isCheckPhase ? 1 : 0,
-              transition: 'stroke-dashoffset 0.5s ease-out 0.2s, opacity 0.3s ease-out 0.15s',
-            }}
-          >
-            <path d="M5 13l4 4L19 7" />
-          </svg>
+          {/* Detalhes do pagamento */}
+          <div className="rounded-2xl bg-white p-4 flex flex-col gap-6">
+            <h2 className="text-[16px] font-semibold text-[#141530] my-0">Detalhes do pagamento</h2>
+            <div className="flex flex-col gap-4">
+              <Row label="Forma de pagamento">
+                {isCard ? (
+                  <span className="inline-flex items-center gap-2">
+                    Crédito
+                    <BrandLogo brand={receipt.cardBrand} />
+                    {receipt.cardLastFour && <span>(••••{receipt.cardLastFour})</span>}
+                  </span>
+                ) : (
+                  'Pix'
+                )}
+              </Row>
+              {isCard && (
+                <>
+                  <Separator />
+                  <Row label="Parcelas">
+                    {receipt.installments}x{!hasFee ? ' sem juros' : ''}
+                  </Row>
+                </>
+              )}
+              <Separator />
+              <Row label="Data da compra">{formatDate(receipt.paidAt)}</Row>
+              <Separator />
+              <Row label="ID da transação">
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <span className="truncate">{receipt.transactionId}</span>
+                  <button type="button" onClick={copyId} aria-label="Copiar ID" className="flex-shrink-0 active:opacity-70">
+                    <Icon name="content_copy" size={16} style={{ color: '#9DCC36' }} />
+                  </button>
+                </span>
+              </Row>
+            </div>
+          </div>
         </div>
+      </div>
 
-        {/* Text content */}
-        <div
-          className="relative z-10 transition-all duration-500 ease-out"
-          style={{
-            opacity: showContent ? 1 : 0,
-            transform: showContent ? 'translateY(0)' : 'translateY(16px)',
-          }}
+      <div
+        className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full bg-[#F2F2F2] border-t border-[#B6B6B6] z-30 px-4 pt-4"
+        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+      >
+        <button
+          onClick={onViewItinerary}
+          className="w-full h-12 rounded-2xl font-bold text-base active:scale-[0.98] transition-transform"
+          style={{ background: '#9DCC36', color: '#141530' }}
         >
-          <h1 className="text-[28px] font-bold mb-2 tracking-tight" style={{ color: '#FFFFFF' }}>
-            Compra realizada!
-          </h1>
-          <p
-            className="text-[14px] mb-10 max-w-[280px] mx-auto leading-relaxed"
-            style={{ color: '#FFFFFF' }}
-          >
-            Seu roteiro <span className="font-semibold" style={{ color: '#FFFFFF' }}>{itineraryTitle}</span> está pronto pra você explorar.
-          </p>
-        </div>
-
-        {/* Buttons */}
-        <div
-          className="relative z-10 w-full space-y-3 transition-all duration-500 ease-out"
-          style={{
-            opacity: showContent ? 1 : 0,
-            transform: showContent ? 'translateY(0)' : 'translateY(16px)',
-            transitionDelay: '0.15s',
-          }}
-        >
-          <button
-            onClick={onViewItinerary}
-            className="w-full h-14 rounded-2xl font-bold text-base transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-            style={{ background: '#1A1C40', color: '#FFFFFF' }}
-          >
-            <Icon name="map" size={20} style={{ color: '#FFFFFF' }} />
-            Ver meu roteiro
-          </button>
-          <button
-            onClick={onClose}
-            className="w-full h-14 rounded-2xl font-semibold text-sm transition-all active:scale-[0.98]"
-            style={{ background: 'transparent', color: '#1A1C40', border: '2px solid #1A1C40' }}
-          >
-            Voltar ao início
-          </button>
-        </div>
+          Acessar roteiro
+        </button>
       </div>
     </div>
   );

@@ -88,6 +88,7 @@ import {
   NewspaperIcon,
   ArrowUpRightIcon,
   EyeIcon,
+  EyeSlashIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   XCircleIcon,
@@ -99,6 +100,8 @@ import {
   NoSymbolIcon,
   QuestionMarkCircleIcon,
   ShieldCheckIcon,
+  IdentificationIcon,
+  BugAntIcon,
 } from '@heroicons/react/24/outline';
 
 // Lucide icons for transport (not available in Heroicons)
@@ -313,14 +316,17 @@ const iconMap: Record<string, [React.ComponentType<React.SVGProps<SVGSVGElement>
   // Settings
   settings: [Cog6ToothIcon],
   mail: [EnvelopeIcon],
+  badge: [IdentificationIcon],
   block: [NoSymbolIcon],
   help: [QuestionMarkCircleIcon],
+  bug_report: [BugAntIcon],
   privacy_tip: [ShieldCheckIcon],
   mic: [MicrophoneIcon],
   history: [ClockIcon],
   arrow_upward: [ChevronUpIcon],
   refresh: [ArrowPathIcon],
   visibility: [EyeIcon],
+  visibility_off: [EyeSlashIcon],
   open_in_new: [ArrowUpRightIcon],
   list: [QueueListIcon],
   dashboard: [Squares2X2Icon],

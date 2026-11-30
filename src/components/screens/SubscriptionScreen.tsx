@@ -1,379 +1,298 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 import { Icon } from '@/components/ui/Icon';
-import { HorizontalCarousel } from '@/components/travel/HorizontalCarousel';
+import plansCreatorProIllustration from '@/assets/plansCreatorPro.svg';
+import plansTravelProIllustration from '@/assets/plansTravelPro.svg';
+import { TermsOfUseScreen } from '@/components/screens/TermsOfUseScreen';
 import { BackButton } from '@/components/ui/BackButton';
 
 interface SubscriptionScreenProps {
   onBack: () => void;
 }
 
-type PlanKey = 'free' | 'pro' | 'creator';
+type PlanKey = 'creator' | 'traveler';
 type Billing = 'monthly' | 'yearly';
-type PaymentMethod = 'pix' | 'card';
 
 interface Plan {
   key: PlanKey;
+  tabLabel: string;
   name: string;
   description: string;
-  monthly: number;
-  yearly: number;
+  illustration: string;
   features: string[];
-  badge?: string;
-  ctaLabel: string;
-  // Visual
-  gradient: string;
-  textColor: string;
-  pillBg: string;
-  iconColor: string;
-  ctaBg: string;
-  ctaText: string;
+  monthlyPrice: number;
 }
 
-const plans: Plan[] = [
-  {
-    key: 'free',
-    name: 'Free',
-    description: 'Para explorar e testar',
-    monthly: 0,
-    yearly: 0,
-    features: [
-      'Acessar roteiros gratuitos',
-      'Visualizar destinos',
-      'Salvar favoritos (limitado)',
-    ],
-    ctaLabel: 'Plano atual',
-    gradient: 'linear-gradient(160deg, #F7F7F7 0%, #E8E8EC 100%)',
-    textColor: '#1A1C40',
-    pillBg: 'rgba(26, 28, 64, 0.06)',
-    iconColor: '#1A1C40',
-    ctaBg: 'rgba(26, 28, 64, 0.08)',
-    ctaText: '#1A1C40',
-  },
-  {
-    key: 'pro',
-    name: 'Pro',
-    description: 'Para planejar melhor suas viagens',
-    monthly: 19.90,
-    yearly: 191.04, // 20% off
-    badge: 'Mais popular',
-    features: [
-      'Acesso a roteiros premium',
-      'Criar roteiros ilimitados',
-      'Download offline',
-      'Organização avançada',
-    ],
-    ctaLabel: 'Assinar Pro',
-    gradient: 'linear-gradient(160deg, #B8E04F 0%, #9DCC36 60%, #7FB31E 100%)',
-    textColor: '#1A1C40',
-    pillBg: 'rgba(255, 255, 255, 0.35)',
-    iconColor: '#1A1C40',
-    ctaBg: '#1A1C40',
-    ctaText: '#FFFFFF',
-  },
+// Benefícios e preços ainda não estão definidos — valores provisórios.
+const PLANS: Plan[] = [
   {
     key: 'creator',
-    name: 'Criador',
-    description: 'Para criar e monetizar roteiros',
-    monthly: 39.90,
-    yearly: 383.04,
+    tabLabel: 'Criador Pro',
+    name: 'Criador Pro',
+    description: 'Mais ferramentas para criar e vender seus roteiros',
+    illustration: plansCreatorProIllustration,
     features: [
-      'Publicar roteiros',
-      'Monetizar conteúdo',
-      'Insights de desempenho',
-      'Destaque no perfil',
+      'IA para criar e ajustar seus roteiros',
+      'Painel de vendas e desempenho do perfil',
+      '3 impulsionamentos de roteiros por mês',
+      'Importe PDFs sem limite',
+      'Selo de Criador Pro e Perfil em destaque',
     ],
-    ctaLabel: 'Começar como Criador',
-    gradient: 'linear-gradient(160deg, #2A2D5C 0%, #1A1C40 55%, #0F1130 100%)',
-    textColor: '#FFFFFF',
-    pillBg: 'rgba(255, 255, 255, 0.10)',
-    iconColor: '#9DCC36',
-    ctaBg: '#9DCC36',
-    ctaText: '#1A1C40',
+    monthlyPrice: 29.9,
+  },
+  {
+    key: 'traveler',
+    tabLabel: 'Viajante Pro',
+    name: 'Viajante Pro',
+    description: 'Mais praticidade para planejar sua viagem',
+    illustration: plansTravelProIllustration,
+    features: [
+      'IA para criar e ajustar seus roteiros',
+      'Exporte lugares direto para o Maps',
+      'Importe PDFs sem limite',
+      'Exporte seus roteiros em PDF',
+      'Acesse seus roteiros offline',
+    ],
+    monthlyPrice: 19.9,
   },
 ];
 
-function formatBRL(value: number): string {
-  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const YEARLY_DISCOUNT = 0.2;
+const TRIAL_DAYS = 7;
+
+// Plano atual do usuário. Mock até a assinatura ser integrada ao backend.
+const getCurrentSubscription = (): { plan: PlanKey; billing: Billing } | null => null;
+
+const formatBRL = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const yearlyMonthlyPrice = (monthly: number) => Math.round(monthly * (1 - YEARLY_DISCOUNT) * 100) / 100;
+
+interface BillingOptionProps {
+  title: string;
+  selected: boolean;
+  isCurrent: boolean;
+  badge?: string;
+  discount?: string;
+  priceLine: ReactNode;
+  footnote?: string;
+  onSelect: () => void;
+}
+
+function BillingOption({ title, selected, isCurrent, badge, discount, priceLine, footnote, onSelect }: BillingOptionProps) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={isCurrent}
+      aria-pressed={selected}
+      className="relative w-full text-left p-4 transition-colors disabled:cursor-default"
+      style={{
+        borderRadius: 16,
+        border: `1px solid ${selected ? 'hsl(var(--primary))' : '#E3E3E3'}`,
+        background: selected ? 'hsl(var(--primary) / 0.12)' : '#FFFFFF',
+      }}
+    >
+      {badge && (
+        <span
+          className="absolute -top-3 right-4 inline-flex items-center h-6 px-3 text-white"
+          style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-medium)', background: '#141530', borderRadius: 9 }}
+        >
+          {badge}
+        </span>
+      )}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <span className="text-foreground block" style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-semibold)' }}>
+            {title}
+            {discount && (
+              <span className="ml-2" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: '#3C8622' }}>
+                ({discount})
+              </span>
+            )}
+          </span>
+          <span className="text-foreground block mt-1" style={{ fontSize: 'var(--text-sm)' }}>{priceLine}</span>
+          {footnote && (
+            <span className="text-muted-foreground block mt-1" style={{ fontSize: 'var(--text-xs)' }}>{footnote}</span>
+          )}
+        </div>
+        {isCurrent ? (
+          <span
+            className="flex-shrink-0 rounded-full px-2.5 py-1"
+            style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-medium)', color: 'hsl(var(--accent))', border: '1px solid hsl(var(--accent) / 0.4)' }}
+          >
+            Seu plano atual
+          </span>
+        ) : (
+          <span
+            className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center"
+            style={{ border: `2px solid ${selected ? 'hsl(var(--primary))' : '#4A4A4A'}` }}
+          >
+            {selected && <span className="w-3 h-3 rounded-full" style={{ background: 'hsl(var(--primary))' }} />}
+          </span>
+        )}
+      </div>
+    </button>
+  );
 }
 
 export function SubscriptionScreen({ onBack }: SubscriptionScreenProps) {
-  const [currentPlan] = useState<PlanKey>('free');
-  const [billing, setBilling] = useState<Billing>('monthly');
-  const [selectedPlan, setSelectedPlan] = useState<PlanKey | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('pix');
-  const [showPayment, setShowPayment] = useState(false);
-  const [hasCpfSaved] = useState(false);
-  const [cpf, setCpf] = useState('');
+  const current = getCurrentSubscription();
+  const [planKey, setPlanKey] = useState<PlanKey>(current?.plan ?? 'creator');
+  const defaultBilling: Billing | null = current ? null : 'yearly';
+  const [billing, setBilling] = useState<Billing | null>(defaultBilling);
+  const [showTerms, setShowTerms] = useState(false);
+  const [direction, setDirection] = useState(1);
+  const [isFirstRender, setIsFirstRender] = useState(true);
 
-  const formatCpf = (value: string) => {
-    const digits = value.replace(/\D/g, '').slice(0, 11);
-    return digits
-      .replace(/(\d{3})(\d)/, '$1.$2')
-      .replace(/(\d{3})(\d)/, '$1.$2')
-      .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
-  };
+  const plan = PLANS.find((p) => p.key === planKey)!;
+  const isSubscriber = current !== null;
+  const currentBillingHere = current?.plan === planKey ? current.billing : null;
 
-  const isCpfValid = hasCpfSaved || cpf.replace(/\D/g, '').length === 11;
+  const monthly = plan.monthlyPrice;
+  const yearlyMonthly = yearlyMonthlyPrice(monthly);
+  const yearlyTotal = Math.round(yearlyMonthly * 12 * 100) / 100;
+
+  const trialPrice = (price: number) => (
+    <>
+      {TRIAL_DAYS} dias grátis, depois <strong style={{ fontWeight: 'var(--font-weight-bold)' }}>{formatBRL(price)}/mês</strong>
+    </>
+  );
 
   const handleSelectPlan = (key: PlanKey) => {
-    if (key === currentPlan) return;
-    setSelectedPlan(key);
-    setShowPayment(true);
+    if (key === planKey) return;
+    setIsFirstRender(false);
+    setDirection(PLANS.findIndex((p) => p.key === key) > PLANS.findIndex((p) => p.key === planKey) ? 1 : -1);
+    setPlanKey(key);
+    setBilling(defaultBilling);
   };
 
-  const handleConfirm = () => {
-    setShowPayment(false);
-    setSelectedPlan(null);
+  const handleContinue = () => {
+    // Pagamento ainda não integrado.
+    toast.info('Assinaturas estarão disponíveis em breve');
   };
 
-  const selectedPlanData = plans.find(p => p.key === selectedPlan);
-  const selectedPriceLabel = selectedPlanData
-    ? billing === 'monthly'
-      ? `${formatBRL(selectedPlanData.monthly)}/mês`
-      : `${formatBRL(selectedPlanData.yearly)}/ano`
-    : '';
+  if (showTerms) return <TermsOfUseScreen onBack={() => setShowTerms(false)} />;
 
   return (
-    <div className="min-h-[100dvh] pb-8 bg-background">
-      {/* Header */}
-      <div className="flex items-center gap-3 px-4 pb-3" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
-        <BackButton onClick={onBack} />
-        <h1 className="text-foreground" style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-weight-bold)' }}>
-          Planos
-        </h1>
-      </div>
-
-      {/* Subtitle */}
-      <div className="px-5 mt-2 mb-5">
-        <p className="text-muted-foreground" style={{ fontSize: '14px', lineHeight: 1.4 }}>
-          Desbloqueie recursos para planejar, explorar e compartilhar roteiros
-        </p>
-      </div>
-
-      {/* Billing toggle */}
-      <div className="px-5 mb-6 flex justify-center">
-        <div
-          className="inline-flex items-center p-1 rounded-full"
-          style={{ background: 'rgba(26, 28, 64, 0.06)' }}
-        >
-          <button
-            onClick={() => setBilling('monthly')}
-            className="h-8 px-4 rounded-full transition-all"
-            style={{
-              background: billing === 'monthly' ? '#FFFFFF' : 'transparent',
-              boxShadow: billing === 'monthly' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
-              fontSize: '12px',
-              fontWeight: 600,
-              color: '#1A1C40',
-            }}
-          >
-            Mensal
-          </button>
-          <button
-            onClick={() => setBilling('yearly')}
-            className="h-8 px-4 rounded-full transition-all inline-flex items-center gap-1.5"
-            style={{
-              background: billing === 'yearly' ? '#FFFFFF' : 'transparent',
-              boxShadow: billing === 'yearly' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
-              fontSize: '12px',
-              fontWeight: 600,
-              color: '#1A1C40',
-            }}
-          >
-            Anual
-            <span
-              className="inline-flex items-center h-5 rounded-full px-1.5"
-              style={{ background: '#9DCC36', color: '#1A1C40', fontSize: '9px', fontWeight: 700 }}
-            >
-              -20%
-            </span>
-          </button>
+    <div className="min-h-[100dvh] pb-44 overflow-x-hidden" style={{ background: '#FFFFFF' }}>
+      <div className="sticky top-0 z-20" style={{ background: '#FFFFFF' }}>
+        <div className="flex items-center gap-4 px-4 pb-2" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
+          <BackButton onClick={onBack} />
+          <h1 style={{ fontSize: 20, lineHeight: '24px', fontWeight: 700, color: '#171F2C' }}>
+            Escolha seu plano
+          </h1>
         </div>
       </div>
 
-      {/* Plans carousel */}
-      <div className="pl-5">
-        <HorizontalCarousel showDots itemClassName="w-[300px]">
-          {plans.map(plan => {
-            const isCurrent = plan.key === currentPlan;
-            const price = billing === 'monthly' ? plan.monthly : plan.yearly;
-            const priceUnit = billing === 'monthly' ? '/mês' : '/ano';
-            return (
-              <div
-                key={plan.key}
-                className="relative w-full rounded-3xl p-6 flex flex-col"
-                style={{
-                  background: plan.gradient,
-                  minHeight: '470px',
-                  boxShadow: '0 8px 24px rgba(26, 28, 64, 0.12)',
-                  color: plan.textColor,
-                }}
-              >
-                {/* Badge */}
-                {plan.badge && (
-                  <span
-                    className="absolute top-4 right-4 inline-flex items-center h-6 rounded-full px-2.5"
-                    style={{
-                      background: '#1A1C40',
-                      color: '#FFFFFF',
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      letterSpacing: '0.3px',
-                    }}
-                  >
-                    {plan.badge}
-                  </span>
-                )}
-
-                {/* Plan name */}
-                <span style={{ fontSize: '22px', fontWeight: 800, color: plan.textColor }}>
-                  {plan.name}
-                </span>
-                <span
-                  className="mt-1 mb-5"
-                  style={{ fontSize: '13px', opacity: 0.75, color: plan.textColor }}
-                >
-                  {plan.description}
-                </span>
-
-                {/* Price */}
-                <div className="flex items-baseline gap-1 mb-6">
-                  {price === 0 ? (
-                    <span style={{ fontSize: '36px', fontWeight: 800, color: plan.textColor }}>
-                      R$ 0
-                    </span>
-                  ) : (
-                    <>
-                      <span style={{ fontSize: '36px', fontWeight: 800, color: plan.textColor, lineHeight: 1 }}>
-                        {formatBRL(price).replace('R$', 'R$ ')}
-                      </span>
-                      <span style={{ fontSize: '13px', opacity: 0.7, color: plan.textColor }}>
-                        {priceUnit}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {/* Features */}
-                <div className="flex flex-col gap-2 mb-6 flex-1">
-                  {plan.features.map((f, i) => (
-                    <div
-                      key={i}
-                      className="inline-flex items-center gap-2 rounded-full px-3 py-2"
-                      style={{ background: plan.pillBg }}
-                    >
-                      <Icon name="check_circle" size={14} filled style={{ color: plan.iconColor }} />
-                      <span style={{ fontSize: '12px', fontWeight: 500, color: plan.textColor }}>
-                        {f}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* CTA */}
-                <button
-                  onClick={() => handleSelectPlan(plan.key)}
-                  disabled={isCurrent}
-                  className="w-full h-12 rounded-2xl flex items-center justify-center transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
-                  style={{
-                    background: plan.ctaBg,
-                    color: plan.ctaText,
-                    fontSize: '14px',
-                    fontWeight: 700,
-                  }}
-                >
-                  {isCurrent ? 'Plano atual' : plan.ctaLabel}
-                </button>
-              </div>
-            );
-          })}
-        </HorizontalCarousel>
-      </div>
-
-      {/* Footer note */}
-      <div className="px-5 mt-6 text-center">
-        <p className="text-muted-foreground" style={{ fontSize: '11px', lineHeight: 1.5 }}>
-          Cancele quando quiser. Renovação automática.
-        </p>
-      </div>
-
-      {/* Payment Bottom Sheet */}
-      {showPayment && selectedPlanData && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setShowPayment(false)} />
-          <div className="relative w-full w-full bg-background rounded-t-3xl p-5 pb-8 animate-in slide-in-from-bottom">
-            <div className="w-10 h-1 rounded-full bg-muted-foreground/30 mx-auto mb-5" />
-            <h3 className="text-foreground text-center mb-1" style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--font-weight-bold)' }}>
-              Assinar plano {selectedPlanData.name}
-            </h3>
-            <p className="text-center mb-5" style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-bold)', color: '#1A1C40' }}>
-              {selectedPriceLabel}
-            </p>
-
-            {/* Payment method */}
-            <span className="text-foreground block mb-3" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
-              Forma de pagamento
-            </span>
-            <div className="space-y-2 mb-5">
-              {([
-                { key: 'pix' as PaymentMethod, label: 'Pix', icon: 'pix' },
-                { key: 'card' as PaymentMethod, label: 'Cartão de crédito/débito', icon: 'credit_card' },
-              ]).map(method => (
-                <button
-                  key={method.key}
-                  onClick={() => setPaymentMethod(method.key)}
-                  className="w-full flex items-center gap-3 p-3.5 rounded-xl border-2 transition-all"
-                  style={{
-                    borderColor: paymentMethod === method.key ? '#1A1C40' : 'hsl(var(--divider))',
-                    background: paymentMethod === method.key ? 'rgba(26,28,64,0.04)' : 'transparent',
-                  }}
-                >
-                  <Icon name={method.icon} size={20} className="text-muted-foreground" />
-                  <span className="text-foreground" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)' }}>
-                    {method.label}
-                  </span>
-                  <div
-                    className="ml-auto w-5 h-5 rounded-full border-2 flex items-center justify-center"
-                    style={{ borderColor: paymentMethod === method.key ? '#1A1C40' : 'hsl(var(--muted-foreground) / 0.3)' }}
-                  >
-                    {paymentMethod === method.key && (
-                      <div className="w-3 h-3 rounded-full" style={{ background: '#1A1C40' }} />
-                    )}
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {!hasCpfSaved && (
-              <div className="mb-5">
-                <label className="text-foreground block mb-2" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
-                  CPF
-                </label>
-                <input
-                  value={cpf}
-                  onChange={(e) => setCpf(formatCpf(e.target.value))}
-                  placeholder="000.000.000-00"
-                  className="w-full rounded-xl border bg-background px-4 py-3 text-foreground outline-none focus:border-primary transition-colors"
-                  style={{ fontSize: '16px', borderColor: 'hsl(var(--divider))' }}
-                  inputMode="numeric"
-                />
-                <span className="text-muted-foreground mt-1 block" style={{ fontSize: 'var(--text-xs)' }}>
-                  Obrigatório para transações financeiras
-                </span>
-              </div>
-            )}
-
+      <div className="px-4 pt-4">
+        <div className="flex p-[3px] rounded-full mb-6" style={{ background: '#F4F4F4' }} role="tablist">
+          {PLANS.map((p) => (
             <button
-              onClick={handleConfirm}
-              disabled={!isCpfValid}
-              className="btn-primary w-full disabled:opacity-40 disabled:cursor-not-allowed"
-              style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', padding: '14px' }}
+              key={p.key}
+              type="button"
+              role="tab"
+              aria-selected={planKey === p.key}
+              onClick={() => handleSelectPlan(p.key)}
+              className="relative flex-1 h-[38px] rounded-full touch-manipulation"
+              style={{ fontSize: 14, fontWeight: 600, color: planKey === p.key ? '#FEFEFE' : '#141530', WebkitTapHighlightColor: 'transparent' }}
             >
-              Confirmar assinatura
+              {planKey === p.key && (
+                <motion.span
+                  layoutId="plan-tab-pill"
+                  className="absolute inset-0 rounded-full"
+                  style={{ background: '#1A1C40' }}
+                  transition={{ type: 'spring', stiffness: 300, damping: 32 }}
+                />
+              )}
+              <span className="relative">{p.tabLabel}</span>
             </button>
-          </div>
+          ))}
         </div>
-      )}
+
+        <motion.div
+          key={plan.key}
+          initial={isFirstRender ? false : { x: direction * 48, opacity: 0 }}
+          animate={{ x: 0, opacity: 1 }}
+          transition={{ duration: 1.35, ease: [0.22, 1, 0.36, 1] }}
+          className="p-6"
+          style={{ background: '#FFFFFF', borderRadius: 32, boxShadow: '0px 10px 80px rgba(0, 0, 0, 0.14)' }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 style={{ fontSize: 22, lineHeight: '26px', fontWeight: 600, color: '#141530' }}>
+                {plan.name}
+              </h3>
+              <p className="mt-2 max-w-[200px]" style={{ fontSize: 14, lineHeight: '17px', fontWeight: 500, color: '#646464' }}>{plan.description}</p>
+            </div>
+            <img src={plan.illustration} alt="" className="flex-shrink-0 w-[76px] h-[92px] -mt-2" />
+          </div>
+
+          <ul className="mt-6 space-y-4">
+            {plan.features.map((feature) => (
+              <li key={feature} className="flex items-center gap-3">
+                <Icon name="check" size={16} className="flex-shrink-0" style={{ color: '#3C8622' }} />
+                <span style={{ fontSize: 14, lineHeight: '17px', fontWeight: 500, color: '#1A1C40' }}>{feature}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="my-6 h-px" style={{ background: '#E8E8E8' }} />
+
+          <div className="space-y-4">
+            <BillingOption
+              title="Anual"
+              selected={billing === 'yearly'}
+              isCurrent={currentBillingHere === 'yearly'}
+              badge={isSubscriber ? undefined : 'Recomendado'}
+              discount={`${YEARLY_DISCOUNT * 100}% off`}
+              priceLine={trialPrice(yearlyMonthly)}
+              footnote={`Cobrança total no ano de ${formatBRL(yearlyTotal)}`}
+              onSelect={() => setBilling('yearly')}
+            />
+            <BillingOption
+              title="Mensal"
+              selected={billing === 'monthly'}
+              isCurrent={currentBillingHere === 'monthly'}
+              priceLine={currentBillingHere === 'monthly' ? <strong style={{ fontWeight: 'var(--font-weight-bold)' }}>{formatBRL(monthly)}/mês</strong> : trialPrice(monthly)}
+              onSelect={() => setBilling('monthly')}
+            />
+          </div>
+
+          <p className="mt-4" style={{ fontSize: 12, lineHeight: '14px', fontWeight: 500, color: '#646464' }}>
+            Cancele quando quiser. Enviaremos um lembrete um dia antes do fim do período grátis.
+          </p>
+        </motion.div>
+      </div>
+
+      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+24px)] z-30" style={{ background: '#FFFFFF', borderTop: '1px solid #B6B6B6' }}>
+        <button
+          type="button"
+          onClick={handleContinue}
+          disabled={billing === null}
+          className="btn-primary w-full disabled:opacity-100 disabled:cursor-not-allowed"
+          style={{
+            height: 48,
+            borderRadius: 16,
+            fontSize: 16,
+            fontWeight: 700,
+            ...(billing === null ? { background: '#B6B6B6', color: '#7F7F7F' } : {}),
+          }}
+        >
+          {isSubscriber ? 'Alterar assinatura' : 'Começar teste grátis'}
+        </button>
+        <p className="text-center mt-4" style={{ fontSize: 12, lineHeight: '14px', fontWeight: 500, color: '#646464' }}>
+          Ao continuar, você concorda com os{' '}
+          <button
+            type="button"
+            onClick={() => setShowTerms(true)}
+            className="underline touch-manipulation"
+            style={{ fontWeight: 600, color: '#3587F2' }}
+          >
+            Termos de uso e Condições.
+          </button>
+        </p>
+      </div>
     </div>
   );
 }

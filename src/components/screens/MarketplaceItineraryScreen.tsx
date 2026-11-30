@@ -1,31 +1,30 @@
 import { Icon } from '@/components/ui/Icon';
-import { Heart, Search, Share2, Star, CalendarDays, ExternalLink, MessageCircle, PenLine, ArrowLeft, ArrowUpRight, Copy, FileText, Check, MoreVertical, X, Trash2, StopCircle } from 'lucide-react';
+import { Share2, Star, CalendarDays } from 'lucide-react';
 import { MarketplaceSkeleton } from '@/components/ui/MarketplaceSkeleton';
 import { shareItinerary } from '@/lib/shareItinerary';
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { useCart } from '@/contexts/CartContext';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { CheckoutScreen } from '@/components/screens/CheckoutScreen';
-import { PurchaseRulesScreen } from '@/components/travel/PurchaseRulesScreen';
+import { SEASONS_OPTIONS } from '@/components/travel/PublishItineraryFlow';
+import { TripDatesSheet } from '@/components/travel/TripDatesSheet';
+import type { PaymentReceipt } from '@/lib/payment';
 import { PurchaseSuccessScreen } from '@/components/screens/PurchaseSuccessScreen';
 import { AllReviewsScreen } from '@/components/screens/AllReviewsScreen';
-import { HorizontalCarousel } from '@/components/travel/HorizontalCarousel';
 import { differenceInDays, addDays, format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { BackButton } from '@/components/ui/BackButton';
-import { recordPurchase } from '@/lib/purchasesApi';
+import { ensureBuyerCopy, getOwnedPurchases, emitPurchasesChanged } from '@/lib/purchasesApi';
 import { getInterestIcon } from '@/lib/interestIcons';
-import { ReportSheet } from '@/components/social/ReportSheet';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 import { getMarketplaceItinerary, getItineraryReviews } from '@/lib/marketplaceApi';
 import { loadPlannerData } from '@/lib/plannerApi';
-import { Loader2 } from 'lucide-react';
+import { Loader2, MapPin, Sun, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { recordRecentlyViewed } from '@/lib/recentlyViewed';
+import { resolveCoverImage } from '@/lib/coverImageResolver';
 import { startCheckoutSession, completeCheckoutSession } from '@/lib/homeModulesApi';
 
 // ─── Season helpers ──────────────────────────────────────────────────────────
@@ -79,6 +78,7 @@ interface Place {
 interface Review {
   id: string;
   userName: string;
+  userUsername?: string;
   userImage: string;
   rating: number;
   date: string;
@@ -138,8 +138,16 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
     if (user?.id && !isOwner) recordRecentlyViewed(user.id, idStr);
   }, [user?.id, idStr, isOwner]);
 
+  // Já comprou este roteiro? Não pode comprar duas vezes.
+  const { data: ownedPurchases } = useQuery({
+    queryKey: ['trips-sales', user?.id],
+    enabled: !!user?.id,
+    queryFn: getOwnedPurchases,
+  });
+  const alreadyPurchased = !!ownedPurchases?.[idStr];
+
   const { data: marketplaceData, isLoading: isLoadingItinerary } = useQuery({
-    queryKey: ['marketplace-itinerary', idStr],
+    queryKey: ['marketplace-itinerary', 'v2', idStr],
     queryFn: async () => {
       const data = await getMarketplaceItinerary(idStr);
       if (data) {
@@ -171,6 +179,9 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
     staleTime: Infinity,
     enabled: !!idStr,
   });
+
+  // Dono do roteiro: vem da prop ou é detectado pelos dados (evita abrir o checkout do próprio roteiro).
+  const isSelf = isOwner || (!!user?.id && !!marketplaceData?.userId && marketplaceData.userId === user.id);
 
   const { data: reviewsData, isLoading: isLoadingReviews } = useQuery({
     queryKey: ['itinerary-reviews', idStr],
@@ -224,7 +235,11 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
       id: marketplaceData.id,
       title: marketplaceData.title || 'Roteiro',
       subtitle: `${totalDays} dias • ${uniqueCities.size} cidades`,
-      image: marketplaceData.images?.[0] || 'https://images.unsplash.com/photo-1519677100203-a0e668c92439?w=800',
+      // Capa do roteiro; sem capa própria, a do destino (a mesma que as listas usam), nunca uma foto fixa.
+      image:
+        marketplaceData.images?.[0] && !marketplaceData.images[0].includes('placeholder')
+          ? marketplaceData.images[0]
+          : resolveCoverImage(marketplaceData.destinations ?? []).url,
       rating: Number(avgRating),
       reviewCount: rCount,
       price: (marketplaceData.priceCents ?? 0) / 100,
@@ -238,6 +253,7 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
       places: marketplaceData.places || 0,
       description: marketplaceData.description ?? '',
       tags: marketplaceData.tags ?? [],
+      seasons: marketplaceData.seasons ?? [],
       destinations: marketplaceData.destinations ?? [],
       isFlexible: marketplaceData.isFlexible,
       durationDays: marketplaceData.durationDays,
@@ -286,8 +302,15 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
   }, [plannerData]);
 
   const seasonLabel = useMemo(() => {
-    if (!itineraryData?.startDate) return '';
-    return getSeasonForDate(itineraryData.startDate, itineraryData.destinations);
+    if (!itineraryData) return '';
+    const norm = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    // Temporadas escolhidas pelo criador na publicação têm prioridade.
+    const chosen = (itineraryData.seasons ?? [])
+      .map((raw: string) => SEASONS_OPTIONS.find((o) => o.id === norm(raw) || norm(o.label) === norm(raw))?.label ?? raw)
+      .filter(Boolean) as string[];
+    if (chosen.length > 0) return chosen.join(', ');
+    if (itineraryData.startDate) return getSeasonForDate(itineraryData.startDate, itineraryData.destinations);
+    return 'O ano todo';
   }, [itineraryData]);
 
   const suggestedDateLabel = useMemo(() => {
@@ -300,24 +323,20 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
   const { toggleFavorite, isFavorite } = useFavorites();
   const isFavorited = itineraryData ? isFavorite(itineraryData.id) : false;
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set([1]));
-  const [showOwnerSheet, setShowOwnerSheet] = useState(false);
   const [showAllReviews, setShowAllReviews] = useState(false);
   const [showAllDays, setShowAllDays] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
-  const [showPurchaseRules, setShowPurchaseRules] = useState(false);
   const [showPurchaseSuccess, setShowPurchaseSuccess] = useState(false);
   const [showDateChoice, setShowDateChoice] = useState(false);
-  const [dateMode, setDateMode] = useState<'keep' | 'change' | null>(null);
-  const [newStartDate, setNewStartDate] = useState<Date | undefined>(undefined);
+  const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
   const [isFollowing, setIsFollowing] = useState(false);
-  const [showDetailsSheet, setShowDetailsSheet] = useState(false);
-  const [reportSheetOpen, setReportSheetOpen] = useState(false);
+  const [expandedReviews, setExpandedReviews] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    if (autoOpenCheckout) {
+    if (autoOpenCheckout && !alreadyPurchased && !isSelf) {
       setShowCheckout(true);
     }
-  }, [autoOpenCheckout]);
+  }, [autoOpenCheckout, alreadyPurchased, isSelf]);
 
   // "Continue comprando" da Home: abrir o checkout inicia/retoma a compra (reinicia os 7 dias).
   useEffect(() => {
@@ -365,44 +384,22 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
 
 
 
-  const { addToCart, removeFromCart } = useCart();
-
-  const addCurrentToCart = useCallback(() => {
-    if (!itineraryData) return;
-    if (itineraryData.price > 0) {
-      addToCart({
-        itineraryId,
-        title: itineraryData.title,
-        image: itineraryData.image,
-        author: itineraryData.author,
-        authorImage: itineraryData.authorImage,
-        duration: itineraryData.duration,
-        cities: itineraryData.cities,
-        places: itineraryData.places,
-        price: itineraryData.price,
-        addedAt: Date.now(),
-      });
-    }
-  }, [addToCart, itineraryId, itineraryData]);
-
   const totalDaysCount = useMemo(() => {
     if (itineraryData?.isFlexible && itineraryData?.durationDays) return itineraryData.durationDays;
     if (!itineraryData?.startDate || !itineraryData?.endDate) return 3;
     return differenceInDays(itineraryData.endDate, itineraryData.startDate);
   }, [itineraryData]);
 
-  const computedEndDate = useMemo(() => {
-    if (!newStartDate) return undefined;
-    return addDays(newStartDate, totalDaysCount);
-  }, [newStartDate, totalDaysCount]);
-
-  const handleConfirmDates = () => {
+  const handleKeepOriginalDates = () => {
     setShowDateChoice(false);
-    if (dateMode === 'change' && newStartDate && computedEndDate) {
-      onViewPurchasedItinerary?.(itineraryId, newStartDate, computedEndDate);
-    } else {
-      onViewPurchasedItinerary?.(itineraryId);
-    }
+    const s0 = itineraryData?.startDate;
+    const e0 = itineraryData?.endDate;
+    onViewPurchasedItinerary?.(itineraryId, s0 ? new Date(s0) : undefined, e0 ? new Date(e0) : undefined);
+  };
+
+  const handleNewStartDate = (start: Date) => {
+    setShowDateChoice(false);
+    onViewPurchasedItinerary?.(itineraryId, start, addDays(start, totalDaysCount));
   };
 
   const toggleDay = (day: number) => {
@@ -447,53 +444,30 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
     );
   }
 
-  if (showPurchaseRules) {
-    return (
-      <PurchaseRulesScreen
-        onBack={() => setShowPurchaseRules(false)}
-        onAccept={() => {
-          setShowPurchaseRules(false);
-          setShowCheckout(true);
-        }}
-      />
-    );
-  }
-
   if (showCheckout) {
     return (
       <CheckoutScreen
         itinerary={itineraryData}
-        onBack={() => { setShowCheckout(false); addCurrentToCart(); }}
-        onConfirm={async () => {
+        onBack={() => setShowCheckout(false)}
+        onPaid={async (r) => {
+          setReceipt(r);
           setShowCheckout(false);
           setShowPurchaseSuccess(true);
-          removeFromCart(itineraryId);
           void completeCheckoutSession(idStr);
-          // Persiste a compra no Lovable Cloud (silencioso se for dataset estático).
-          const result = await recordPurchase({
-            datasetId: itineraryId,
-            priceBRL: itineraryData.price,
-            snapshot: itineraryData
-              ? {
-                title: itineraryData.title,
-                destinations: itineraryData.destinations,
-                images: itineraryData.image ? [itineraryData.image] : [],
-                places: itineraryData.places,
-                description: itineraryData.description ?? '',
-                tags: itineraryData.tags ?? [],
-                days: totalDaysCount,
-              }
-              : undefined,
+          emitPurchasesChanged();
+          // A venda já foi registrada pelo servidor (webhook). Aqui só liberamos o roteiro:
+          // cópia editável na conta do comprador.
+          const copyId = await ensureBuyerCopy({
+            sourceId: itineraryData.id,
+            title: itineraryData.title,
+            destinations: itineraryData.destinations,
+            image: itineraryData.image,
+            places: itineraryData.places,
+            isFlexible: itineraryData.isFlexible,
+            durationDays: itineraryData.durationDays,
           });
-          if (!result.ok && !result.skipped) {
-            toast.error('Não foi possível registrar a compra. Tente novamente.');
-          }
+          if (!copyId) toast.error('Compra confirmada, mas não foi possível copiar o roteiro. Tente abrir novamente.');
         }}
-        onSaveForLater={itineraryData.price > 0 ? () => {
-          addCurrentToCart();
-          toast.success('Roteiro salvo no carrinho. Acesse em Configurações > Compras.');
-          setShowCheckout(false);
-        } : undefined}
       />
     );
   }
@@ -520,34 +494,51 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
     );
   }
 
-  if (showPurchaseSuccess && !showDateChoice) {
+  if (showPurchaseSuccess && receipt) {
     return (
-      <PurchaseSuccessScreen
-        itineraryTitle={itineraryData.title}
-        onViewItinerary={() => {
-          setShowPurchaseSuccess(false);
-          setShowDateChoice(true);
-          setDateMode(null);
-          setNewStartDate(undefined);
-        }}
-        onClose={() => { setShowPurchaseSuccess(false); onBack(); }}
-      />
+      <>
+        <PurchaseSuccessScreen
+          itinerary={itineraryData}
+          receipt={receipt}
+          onViewItinerary={() => setShowDateChoice(true)}
+          onClose={() => { setShowPurchaseSuccess(false); onBack(); }}
+        />
+        <TripDatesSheet
+          open={showDateChoice}
+          canKeepOriginal={!itineraryData.isFlexible && !!itineraryData.startDate}
+          originalLabel={suggestedDateLabel || itineraryData.duration}
+          onClose={() => setShowDateChoice(false)}
+          onKeepOriginal={handleKeepOriginalDates}
+          onConfirmNewStart={handleNewStartDate}
+        />
+      </>
     );
   }
 
-  return (
-    <div className="min-h-[100dvh] bg-[#F2F2F2] pb-32">
-      {/* Hero image */}
-      <div className="relative h-[230px]">
-        <img
-          src={itineraryData.image}
-          alt={itineraryData.title}
-          className="w-full h-full object-cover"
-        />
+  const daysToShow = showAllDays ? derivedDays : derivedDays.slice(0, 3);
+  const handleShare = () =>
+    shareItinerary({
+      title: itineraryData.title,
+      author: itineraryData.author,
+      description: `${derivedDays.length} dias, ${itineraryData.places} locais. A partir de R$ ${itineraryData.price.toFixed(2).replace('.', ',')}`,
+      datasetId: itineraryId,
+    });
+  const authorHandle = itineraryData.authorUsername
+    ? (itineraryData.authorUsername.startsWith('@') ? itineraryData.authorUsername : `@${itineraryData.authorUsername}`)
+    : '';
+  const tagsToShow = itineraryData.tags.filter((t) => t !== '_FLEXIBLE_DATES_');
+  const isFlexibleDates = itineraryData.isFlexible || itineraryData.tags?.includes('_FLEXIBLE_DATES_');
+  const priceLabel = `R$ ${itineraryData.price.toFixed(2).replace('.', ',')}`;
 
-        {/* Navigation buttons */}
+  return (
+    <div className="min-h-[100dvh] bg-white pb-28">
+      {/* Hero */}
+      <div className="relative h-[280px] rounded-b-[28px] overflow-hidden">
+        <img src={itineraryData.image} alt={itineraryData.title} className="absolute inset-0 w-full h-full object-cover" />
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 35%, rgba(0,0,0,0.7) 100%)' }} />
+
         <div className="absolute top-0 left-0 right-0 px-4 flex items-center justify-between z-10" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
-          <BackButton onClick={onBack} />
+          <BackButton onClick={onBack} className="bg-white/90 shadow-md" />
           <div className="flex gap-2">
             <button
               onClick={() => toggleFavorite({
@@ -562,596 +553,318 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
                 rating: itineraryData.rating,
                 reviews: itineraryData.reviewCount,
               })}
-              className="btn-icon bg-white shadow-md"
+              aria-label="Favoritar"
+              className="w-10 h-10 rounded-full bg-white/90 shadow-md flex items-center justify-center active:scale-95"
             >
-              <Icon
-                name="favorite"
-                size={20}
-                filled={isFavorited}
-                className={isFavorited ? 'text-florida-normal' : ''}
-              />
+              <Icon name="favorite" size={20} filled={isFavorited} className={isFavorited ? 'text-florida-normal' : ''} />
             </button>
-            <button
-              onClick={() => setShowDetailsSheet(true)}
-              className="btn-icon bg-white shadow-md"
-              aria-label="Mais detalhes"
-            >
-              <Icon name="more_horiz" size={20} />
+            <button onClick={handleShare} aria-label="Compartilhar" className="w-10 h-10 rounded-full bg-white/90 shadow-md flex items-center justify-center active:scale-95">
+              <Share2 size={18} />
             </button>
           </div>
         </div>
 
+        <div className="absolute bottom-0 left-0 right-0 px-5 pb-5 text-white">
+          <h1 className="text-[26px] font-bold leading-tight mb-1">{itineraryData.title}</h1>
+          <div className="flex items-center flex-wrap gap-x-2 text-[13px] mb-3">
+            <span>{derivedDays.length || totalDaysCount} dias</span>
+            <span className="opacity-60">|</span>
+            <span>{itineraryData.cities} {itineraryData.cities === 1 ? 'cidade' : 'cidades'}</span>
+            {itineraryData.reviewCount > 0 && (
+              <>
+                <span className="opacity-60">|</span>
+                <Star size={12} fill="#F2B90C" color="#F2B90C" />
+                <span>{itineraryData.rating.toFixed(1).replace('.', ',')} ({itineraryData.reviewCount} avaliações)</span>
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              className="flex items-center gap-2 min-w-0"
+              onClick={() => onViewCreator?.(itineraryData.author, itineraryData.authorImage, itineraryData.authorUserId, itineraryData.authorUsername)}
+            >
+              <img src={itineraryData.authorImage} alt={itineraryData.author} className="w-7 h-7 rounded-full object-cover border border-white/60" />
+              <span className="text-[13px] font-medium truncate">{authorHandle || itineraryData.author}</span>
+            </button>
+            {itineraryData.createdAt && (
+              <span className="text-[11px] rounded-full px-2.5 py-1 border border-white/70 whitespace-nowrap">
+                Criado em: {format(parseISO(itineraryData.createdAt), 'dd/MM/yy')}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Content */}
-      <div className="px-5 pt-6">
-        {/* Title */}
-        <h1 className="text-[24px] font-bold leading-tight mb-2">{itineraryData.title}</h1>
-
-        {/* Metadata */}
-        <div className="flex items-center flex-wrap gap-3 text-sm text-muted-foreground mb-4">
-          <span>{itineraryData.places} locais</span>
-          <span>{derivedDays.length} dias</span>
-          <span>{itineraryData.cities} cidades</span>
-        </div>
-
-        {/* Rating, reviews */}
-        <div className="flex items-center gap-2.5 mb-5 flex-nowrap whitespace-nowrap overflow-hidden">
-          <div className="flex items-center gap-1 flex-shrink-0">
-            <Icon name="star" size={14} filled className="text-[#F2B90C]" />
-            <span className="text-[13px] font-semibold">{itineraryData.rating > 0 ? itineraryData.rating : '-'}</span>
-          </div>
-
-          <div className="w-px h-3.5 bg-border flex-shrink-0" />
-
-          <div className="flex items-center gap-1 flex-shrink-0">
-            <Icon name="chat_bubble" size={14} className="text-muted-foreground" />
-            <span className="text-[13px] font-medium">{itineraryData.reviewCount} reviews</span>
-          </div>
-        </div>
-
-        {/* Author section */}
-        <div className="flex items-center justify-between mb-4">
-          <button
-            className="flex items-center gap-3"
-            onClick={() => onViewCreator?.(
-              itineraryData.author,
-              itineraryData.authorImage,
-              itineraryData.authorUserId,
-              itineraryData.authorUsername
-            )}
-          >
-            <img
-              src={itineraryData.authorImage}
-              alt={itineraryData.author}
-              className="w-11 h-11 rounded-full object-cover"
-            />
-            <div className="text-left">
-              <div className="flex items-center gap-1">
-                <p className="text-[15px] font-semibold">{itineraryData.author}</p>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {itineraryData.authorUsername ? (itineraryData.authorUsername.startsWith('@') ? itineraryData.authorUsername : `@${itineraryData.authorUsername}`) : ''}
-              </p>
-            </div>
-          </button>
-          {!isOwner && (
-            <div className="flex gap-2">
-              <button
-                onClick={handleOpenChat}
-                aria-label={`Conversar com ${itineraryData.author}`}
-                className="btn-icon border border-border active:scale-95 transition-transform"
-              >
-                <Icon name="chat_bubble" size={20} />
-              </button>
-              <button
-                onClick={handleToggleFollow}
-                aria-pressed={isFollowing}
-                className={cn(
-                  'px-5 py-2.5 rounded-full text-sm font-semibold active:scale-95 transition-all',
-                  isFollowing
-                    ? 'bg-card text-foreground border border-border'
-                    : 'text-white'
-                )}
-                style={isFollowing ? undefined : { background: '#1A1C40' }}
-              >
-                {isFollowing ? 'Seguindo' : 'Seguir'}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Info badges */}
-        <div className="flex gap-3 mb-6 overflow-x-auto scrollbar-hide -mx-5 px-5">
-          <div className="p-3.5 flex items-center gap-3 flex-shrink-0 min-w-[240px] rounded-2xl bg-white">
-            <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 bg-white">
-              <Icon name="group" size={16} className="text-[#1A1C40]" />
-            </div>
-            <p className="text-[13px] font-semibold text-[#1A1C40]">
-              {itineraryData.salesCount > 0 ? `+${itineraryData.salesCount} viajantes compraram` : 'Nenhum viajante comprou ainda'}
-            </p>
-          </div>
-        </div>
-
-
-
-        {/* Description */}
-        <section className="mb-10">
-          <h2 className="section-title mb-3">Sobre este roteiro</h2>
-          <p className="text-[14px] text-muted-foreground leading-relaxed mb-4 whitespace-pre-line">
+      <div className="px-5">
+        {/* Sobre */}
+        <div className="pt-5">
+          <p className="text-[14px] text-foreground/80 leading-relaxed whitespace-pre-line mb-5">
             {itineraryData.description?.trim()
               ? itineraryData.description
               : `Roteiro completo com ${derivedDays.length} dias, ${derivedPlaces.length} locais imperdíveis e dicas práticas para aproveitar ao máximo sua viagem por ${itineraryData.title.toLowerCase()}.`}
           </p>
 
-          {itineraryData?.destinations?.length > 0 && (
-            <div className="flex items-center gap-2 mb-2 text-[13px] text-[#1A1C40]">
-              <Icon name="location_on" size={16} className="text-[#1A1C40]" />
-              <span>
-                <span className="font-semibold">Destinos: </span>
-                <span className="text-muted-foreground">{itineraryData.destinations.join(' • ')}</span>
-              </span>
+          <div className="divide-y divide-border/70">
+            {itineraryData.destinations.length > 0 && (
+              <div className="py-3.5 flex gap-3">
+                <MapPin size={18} className="mt-0.5 flex-shrink-0" color="#1A1C40" />
+                <div>
+                  <p className="text-[15px] font-semibold text-[#1A1C40]">Destinos</p>
+                  <p className="text-[13px] text-muted-foreground mt-0.5">{itineraryData.destinations.join('  |  ')}</p>
+                </div>
+              </div>
+            )}
+            {seasonLabel && (
+              <div className="py-3.5 flex gap-3">
+                <Sun size={18} className="mt-0.5 flex-shrink-0" color="#1A1C40" />
+                <div>
+                  <p className="text-[15px] font-semibold text-[#1A1C40]">Temporada recomendada</p>
+                  <p className="text-[13px] text-muted-foreground mt-0.5">{seasonLabel}</p>
+                </div>
+              </div>
+            )}
+            <div className="py-3.5 flex gap-3">
+              <CalendarDays size={18} className="mt-0.5 flex-shrink-0" color="#1A1C40" />
+              <div>
+                <p className="text-[15px] font-semibold text-[#1A1C40]">Período recomendado</p>
+                <p className="text-[13px] text-muted-foreground mt-0.5">
+                  {isFlexibleDates ? itineraryData.duration : (suggestedDateLabel || itineraryData.duration)}
+                </p>
+              </div>
             </div>
+          </div>
+
+          {tagsToShow.length > 0 && (
+            <section className="mt-5">
+              <h2 className="text-[17px] font-semibold text-[#1A1C40] mb-3">Perfeito para</h2>
+              <div className="flex flex-wrap gap-2">
+                {tagsToShow.map((tag) => (
+                  <span key={tag} className="inline-flex items-center gap-1.5 h-8 rounded-full px-3 border border-[#1A1C40]/60 text-[12px] font-medium text-[#1A1C40]">
+                    <Icon name={getInterestIcon(tag)} size={14} style={{ color: '#1A1C40' }} />
+                    {tag.charAt(0).toUpperCase() + tag.slice(1)}
+                  </span>
+                ))}
+              </div>
+            </section>
           )}
 
-          {itineraryData?.createdAt && (
-            <div className="flex items-center gap-2 mb-2 text-[13px] text-[#1A1C40]">
-              <Icon name="history" size={16} className="text-[#1A1C40]" />
-              <span>
-                <span className="font-semibold">Criado em: </span>
-                <span className="text-muted-foreground">{format(parseISO(itineraryData.createdAt), "dd MMM yyyy", { locale: ptBR })}</span>
-              </span>
+          {/* Criador */}
+          <section className="mt-6">
+            <h2 className="text-[17px] font-semibold text-[#1A1C40] mb-3">Criador</h2>
+            <div className="flex items-center justify-between">
+              <button
+                className="flex items-center gap-3 min-w-0 text-left"
+                onClick={() => onViewCreator?.(itineraryData.author, itineraryData.authorImage, itineraryData.authorUserId, itineraryData.authorUsername)}
+              >
+                <img src={itineraryData.authorImage} alt={itineraryData.author} className="w-12 h-12 rounded-full object-cover" />
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold text-[#1A1C40] truncate">{itineraryData.author}</p>
+                  <p className="text-xs text-muted-foreground truncate">{authorHandle}</p>
+                </div>
+              </button>
+              {!isSelf && (
+                <div className="flex gap-2 flex-shrink-0">
+                  <button
+                    onClick={handleOpenChat}
+                    aria-label={`Conversar com ${itineraryData.author}`}
+                    className="w-10 h-10 rounded-full border border-border flex items-center justify-center active:scale-95"
+                  >
+                    <Icon name="chat_bubble" size={18} />
+                  </button>
+                  <button
+                    onClick={handleToggleFollow}
+                    aria-pressed={isFollowing}
+                    className={cn(
+                      'px-6 h-10 rounded-full text-sm font-semibold active:scale-95 transition-all',
+                      isFollowing ? 'bg-white text-foreground border border-border' : 'text-white',
+                    )}
+                    style={isFollowing ? undefined : { background: '#1A1C40' }}
+                  >
+                    {isFollowing ? 'Seguindo' : 'Seguir'}
+                  </button>
+                </div>
+              )}
             </div>
-          )}
+          </section>
+        </div>
 
-          {itineraryData && (
-            <div className="flex items-center gap-2 mb-4 text-[13px] text-[#1A1C40]">
-              <Icon name="calendar_month" size={16} className="text-[#1A1C40]" />
-              <span>
-                {itineraryData.isFlexible || itineraryData.tags?.includes('_FLEXIBLE_DATES_') ? (
-                  <span className="font-semibold">Datas flexíveis</span>
-                ) : (
-                  <>
-                    <span className="font-semibold">Data sugerida:</span> {suggestedDateLabel}
-                  </>
-                )}
-                <span className="text-muted-foreground"> · {itineraryData.duration}</span>
-              </span>
-            </div>
-          )}
-
-          {(itineraryData.tags.length > 0 || seasonLabel) && (
-            <div className="flex flex-wrap gap-2">
-              {(() => {
-                const ordered = itineraryData.tags.filter(t => t !== '_FLEXIBLE_DATES_');
-                const withSeason = seasonLabel && !ordered.includes(seasonLabel)
-                  ? [...ordered, seasonLabel]
-                  : ordered;
-                return withSeason.map((tag) => {
-                  return (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center gap-1.5 h-7 rounded-2xl px-3"
-                      style={{ background: '#FFFFFF', fontSize: 12, fontWeight: 500, color: '#1A1C40' }}
-                    >
-                      <Icon name={getInterestIcon(tag)} size={14} style={{ color: '#1A1C40' }} />
-                      {tag}
-                    </span>
-                  );
-                });
-              })()}
-            </div>
-          )}
-
-
-        </section>
-
-        {/* Day by day itinerary */}
-        <section className="mb-10">
-          <h2 className="section-title mb-4">Roteiro dia a dia</h2>
+        {/* Itinerário */}
+        <div className="pt-7">
+          <h2 className="text-[17px] font-semibold text-[#1A1C40] mb-3">Roteiro</h2>
           <div className="space-y-3">
-            {(showAllDays ? derivedDays : derivedDays.slice(0, 4)).map((day) => {
+            {daysToShow.map((day) => {
               const isLocked = day.day > 1;
               const isExpanded = expandedDays.has(day.day);
-
+              const visible = day.places.slice(0, 3);
+              const extra = day.places.length - visible.length;
               return (
-                <div key={day.day} className="card-base overflow-hidden">
-                  <button
-                    onClick={() => toggleDay(day.day)}
-                    className="w-full p-4 flex items-center justify-between text-left"
-                  >
-                    <div className="flex-1">
-                      <p className="text-[15px] font-bold">
-                        Dia {day.day}: {day.title}
-                      </p>
-                      {!isExpanded && (
-                        <p className="text-[12px] text-muted-foreground mt-1">
-                          {day.places.length} locais • {day.estimatedTime}
-                        </p>
-                      )}
-                    </div>
-                    <Icon
-                      name={isExpanded ? 'chevron_up' : 'chevron_down'}
-                      size={20}
-                      className="text-muted-foreground flex-shrink-0 ml-2"
-                    />
+                <div key={day.day} className="rounded-[16px] border border-border overflow-hidden bg-white">
+                  <button onClick={() => toggleDay(day.day)} className="w-full px-4 py-3.5 flex items-center justify-between text-left">
+                    <p className="text-[14px]">
+                      <span className="font-semibold text-[#1A1C40]">Dia {day.day}</span>
+                      <span className="text-muted-foreground ml-2">{day.places.length} {day.places.length === 1 ? 'lugar' : 'lugares'}</span>
+                    </p>
+                    {isExpanded ? <ChevronUp size={20} color="#1A1C40" /> : <ChevronDown size={20} color="#1A1C40" />}
                   </button>
-
                   {isExpanded && (
-                    <div className="relative px-4 pb-4 pt-2">
-                      {isLocked && (
-                        <div className="absolute inset-0 bg-white/80 backdrop-blur-[2px] flex items-center justify-center z-10">
-                          <div className="flex items-center gap-2 bg-white rounded-full px-4 py-2.5 shadow-lg">
-                            <p className="text-[13px] font-semibold">
-                              {day.places.length} Locais - Compre para desbloquear
+                    <div className="px-4 pb-4">
+                      {isLocked ? (
+                        <div className="relative min-h-[104px] flex items-center justify-center">
+                          {/* Placeholder: nomes reais dos locais não vão para a tela antes da compra. */}
+                          <div className="absolute inset-0 space-y-3 py-1 blur-[1.5px]">
+                            {Array.from({ length: Math.min(Math.max(day.places.length, 1), 3) }).map((_, i) => (
+                              <div key={i} className="flex items-center gap-2.5">
+                                <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#9DCC36' }} />
+                                <div className="h-3 rounded-full bg-muted" style={{ width: `${70 - i * 12}%` }} />
+                              </div>
+                            ))}
+                          </div>
+                          <div className="relative flex items-center gap-2 bg-white rounded-full px-4 py-2.5 shadow-lg border border-border/60">
+                            <p className="text-[13px] font-semibold text-[#1A1C40]">
+                              {day.places.length} {day.places.length === 1 ? 'local' : 'locais'} · compre para desbloquear
                             </p>
                             <Icon name="lock" size={16} className="text-muted-foreground flex-shrink-0" />
                           </div>
                         </div>
-                      )}
-                      <div className={isLocked ? 'blur-[2px]' : ''}>
-                        <p className="text-[13px] text-muted-foreground mb-3 leading-relaxed">
-                          {day.description}
-                        </p>
-                        <div className="space-y-2">
-                          {day.places.map((place, index) => (
-                            <div key={index} className="flex items-center gap-2">
-                              <div className="w-1.5 h-1.5 rounded-full bg-accent flex-shrink-0" />
-                              <span className="text-[13px]">{place}</span>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {visible.map((place, i) => (
+                            <div key={i} className="flex items-center gap-2.5">
+                              <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#9DCC36' }} />
+                              <span className="text-[13px] text-foreground/80">{place}</span>
                             </div>
                           ))}
+                          {extra > 0 && (
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#9DCC36' }} />
+                              <span className="text-[13px] text-foreground/80">+{extra}</span>
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
-                          <Icon name="schedule" size={16} className="text-muted-foreground" />
-                          <span className="text-[12px] text-muted-foreground">
-                            Tempo estimado: {day.estimatedTime}
-                          </span>
-                        </div>
-                      </div>
+                      )}
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
-          {derivedDays.length > 4 && (
+          {derivedDays.length > 3 && (
             <button
               onClick={() => setShowAllDays(!showAllDays)}
-              className="w-full mt-3 py-3 rounded-xl flex items-center justify-center gap-1.5 bg-white"
-              style={{ border: '1px solid #E5E7EB' }}
+              className="w-full mt-3 h-12 rounded-[16px] border-2 text-[14px] font-semibold active:scale-[0.99]"
+              style={{ borderColor: '#1A1C40', color: '#1A1C40' }}
             >
-              <span className="text-[13px] font-semibold" style={{ color: '#1A1C40' }}>
-                {showAllDays ? 'Exibir menos' : `Exibir mais ${derivedDays.length - 4} dias`}
-              </span>
-              <Icon name={showAllDays ? 'chevron_up' : 'chevron_down'} size={16} style={{ color: '#1A1C40' }} />
+              {showAllDays ? 'Exibir menos' : 'Exibir todos os dias'}
             </button>
           )}
-        </section>
 
-        {/* Places included */}
-        <section className="mb-10">
-          <h2 className="section-title mb-4">Alguns lugares que você vai explorar</h2>
-          <div className="-mr-5 overflow-x-auto scrollbar-hide snap-x snap-mandatory">
-            <div className="flex gap-3 pr-5">
-              {derivedPlaces.map((place) => (
-                <div
-                  key={place.id}
-                  className="relative flex-shrink-0 snap-start rounded-2xl overflow-hidden"
-                  style={{ width: '160px', aspectRatio: '4 / 5', boxShadow: '0 4px 14px rgba(0,0,0,0.12)' }}
-                >
-                  <img
-                    src={place.image}
-                    alt={place.name}
-                    className="absolute inset-0 w-full h-full object-cover"
-                  />
-                  {/* Black overlay for text legibility */}
-                  <div
-                    className="absolute inset-0"
-                    style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.75) 100%)' }}
-                  />
-                  {/* Place name */}
-                  <div className="absolute bottom-0 left-0 right-0 p-3">
-                    <h4
-                      className="text-white"
-                      style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.2, textShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
-                    >
-                      {place.name}
-                    </h4>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Reviews section */}
-        <section className="mb-10 -mx-5">
-          {reviewsData && reviewsData.length > 0 ? (
-            <>
-              <button
-                onClick={() => setShowAllReviews(true)}
-                className="flex items-center gap-1 mb-4 px-5 active:opacity-70"
-              >
-                <h2 className="section-title">Avaliações</h2>
-                <Icon name="chevron_right" size={18} style={{ color: '#1A1C40' }} />
-              </button>
-
-              {/* Individual reviews carousel */}
-              <div className="pl-5">
-                <HorizontalCarousel showDots={false} itemClassName="w-[260px]">
-                  {reviewsData.map((review) => (
-                    <div key={review.id} className="card-base p-3.5 w-full h-full">
-                      <div className="flex items-start gap-3">
-                        <img
-                          src={review.userImage}
-                          alt={review.userName}
-                          className="w-8 h-8 rounded-full object-cover flex-shrink-0"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-foreground" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
-                              {review.userName}
-                            </span>
-                            <div className="flex items-center gap-0.5">
-                              {Array.from({ length: 5 }).map((_, i) => (
-                                <Icon
-                                  key={i}
-                                  name="star"
-                                  size={9}
-                                  filled
-                                  style={{ color: i < review.rating ? '#F2B90C' : '#E5E7EB' }}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                          <p className="text-muted-foreground mb-1" style={{ fontSize: '11px' }}>
-                            {review.date}
-                          </p>
-                          <p className="text-foreground" style={{ fontSize: 'var(--text-sm)', lineHeight: '1.4' }}>
-                            "{review.comment}"
-                          </p>
-                        </div>
-                      </div>
+          {derivedPlaces.length > 0 && (
+            <section className="mt-7">
+              <h2 className="text-[17px] font-semibold text-[#1A1C40] mb-3">Alguns lugares deste roteiro</h2>
+              <div className="-mx-5 pl-5 overflow-x-auto scrollbar-hide">
+                <div className="flex gap-3 pr-5">
+                  {derivedPlaces.map((place) => (
+                    <div key={place.id} className="flex-shrink-0 w-[160px]">
+                      <img src={place.image} alt={place.name} className="w-full h-[130px] rounded-2xl object-cover mb-2" />
+                      <p className="text-[13px] font-semibold text-[#1A1C40] truncate">{place.name}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">{place.category}</p>
                     </div>
                   ))}
-                </HorizontalCarousel>
+                </div>
               </div>
+            </section>
+          )}
+        </div>
+
+        {/* Avaliações */}
+        <div className="pt-7">
+          <h2 className="text-[17px] font-semibold text-[#1A1C40] mb-3">Avaliações</h2>
+          {reviewsData && reviewsData.length > 0 ? (
+            <>
+              <div className="space-y-3">
+                {reviewsData.slice(0, 2).map((review) => {
+                  const open = expandedReviews.has(review.id);
+                  return (
+                    <div key={review.id} className="rounded-2xl border border-border p-4">
+                      <div className="flex items-center gap-3 mb-2">
+                        <img src={review.userImage} alt={review.userName} className="w-10 h-10 rounded-full object-cover" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[14px] font-semibold text-[#1A1C40] truncate">{review.userName}</p>
+                          {review.userUsername && (
+                            <p className="text-xs text-muted-foreground truncate">@{review.userUsername.replace(/^@/, '')}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Star size={13} fill="#F2B90C" color="#F2B90C" />
+                          <span className="text-[13px] font-medium">{Number(review.rating).toFixed(1).replace('.', ',')}</span>
+                        </div>
+                      </div>
+                      <p className={cn('text-[13px] text-foreground/80 leading-relaxed', !open && 'line-clamp-2')}>“{review.comment}”</p>
+                      {review.comment && review.comment.length > 90 && (
+                        <button
+                          onClick={() => setExpandedReviews((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(review.id)) next.delete(review.id); else next.add(review.id);
+                            return next;
+                          })}
+                          className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-[#1A1C40]"
+                        >
+                          {open ? 'Exibir menos' : 'Exibir mais'}
+                          {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                        </button>
+                      )}
+                      <p className="text-[11px] text-muted-foreground mt-2">{review.date}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                onClick={() => setShowAllReviews(true)}
+                className="w-full mt-3 h-12 rounded-[16px] border text-[14px] font-semibold active:scale-[0.99]"
+                style={{ borderColor: '#1A1C40', color: '#1A1C40' }}
+              >
+                Ir para todas as avaliações
+              </button>
             </>
           ) : (
-            <>
-              <div className="flex items-center gap-1 mb-4 px-5">
-                <h2 className="section-title">Avaliações</h2>
-              </div>
-              <div className="px-5">
-                <div className="card-base border-0 shadow-none p-6 flex flex-col items-center justify-center text-center">
-                  <div className="w-12 h-12 rounded-full flex items-center justify-center mb-3" style={{ background: '#F2F2F2' }}>
-                    <Icon name="star" size={22} className="text-muted-foreground" />
-                  </div>
-                  <h4 className="text-foreground font-semibold text-sm mb-1">
-                    Este roteiro ainda não recebeu avaliações
-                  </h4>
-                  <p className="text-muted-foreground text-xs leading-relaxed max-w-[280px]">
-                    Quando os viajantes avaliarem este roteiro, elas aparecerão aqui
-                  </p>
-                </div>
-              </div>
-            </>
+            <div className="rounded-2xl bg-[#F2F2F2] p-6 flex flex-col items-center text-center">
+              <Star size={22} className="text-muted-foreground mb-2" />
+              <h4 className="text-sm font-semibold text-foreground mb-1">Este roteiro ainda não recebeu avaliações</h4>
+              <p className="text-xs text-muted-foreground max-w-[280px]">Quando os viajantes avaliarem este roteiro, elas aparecerão aqui</p>
+            </div>
           )}
-        </section>
+        </div>
       </div>
 
-      {/* Fixed footer */}
+      {/* Rodapé fixo */}
       <div
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full w-full bg-card border-t border-border z-30"
-        style={{
-          boxShadow: 'var(--shadow-bottom-nav)',
-          paddingBottom: 'max(12px, env(safe-area-inset-bottom))'
-        }}
+        className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full bg-white border-t border-border z-30 px-5 pt-4 flex items-center gap-5"
+        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
       >
-        <div className="w-full mx-auto px-5 pt-4 flex items-center justify-between gap-4">
-          <div>
-            <span className="text-xs text-muted-foreground">Preço total</span>
-            <p className="text-[20px] font-bold" style={{ color: '#1A1C40' }}>R$ {itineraryData.price.toFixed(2).replace('.', ',')}</p>
-          </div>
-          <button
-            onClick={() => setShowPurchaseRules(true)}
-            className="btn-primary px-8"
-            disabled={isOwner}
-            style={isOwner ? { opacity: 0.5, pointerEvents: 'none' } : undefined}
-          >
-            {isOwner ? 'Seu roteiro' : 'Comprar roteiro'}
-          </button>
+        <div className="flex flex-col shrink-0">
+          <span className="text-[22px] font-bold leading-tight text-[#141530]">{priceLabel}</span>
+          <span className="text-[13px] text-muted-foreground">Valor sem taxas</span>
         </div>
+        <button
+          onClick={() => {
+            if (isSelf) return;
+            if (alreadyPurchased) {
+              toast.info('Você já comprou este roteiro. Ele está em Minhas viagens.');
+              return;
+            }
+            setShowCheckout(true);
+          }}
+          disabled={isSelf || alreadyPurchased}
+          className="flex-1 h-12 rounded-[16px] font-bold text-[16px] active:scale-[0.98] transition-transform"
+          style={
+            isSelf || alreadyPurchased
+              ? { background: '#E5E7EB', color: '#9CA3AF', cursor: 'not-allowed' }
+              : { background: '#9DCC36', color: '#141530' }
+          }
+        >
+          {isSelf ? 'Seu roteiro' : alreadyPurchased ? 'Já comprado' : 'Comprar'}
+        </button>
       </div>
-
-      {/* Date choice bottom sheet - overlays on top */}
-      {showDateChoice && (
-        <div className="fixed inset-0 z-[60] bg-black/40" onClick={() => { setShowDateChoice(false); onBack(); }}>
-          <div
-            className="absolute bottom-0 left-1/2 -translate-x-1/2 w-full w-full bg-card rounded-t-3xl animate-in slide-in-from-bottom duration-300"
-            style={{ maxHeight: '85vh' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center pt-3 pb-1">
-              <div className="w-10 h-1 rounded-full bg-muted" />
-            </div>
-            <div className="flex items-center justify-between px-5 pb-3 pt-2">
-              <h3 className="text-lg font-bold text-foreground">Datas da viagem</h3>
-              <button
-                onClick={() => { setShowDateChoice(false); onBack(); }}
-                className="w-8 h-8 flex items-center justify-center"
-              >
-                <Icon name="close" size={20} className="text-muted-foreground" />
-              </button>
-            </div>
-            <div className="px-5 overflow-y-auto" style={{ maxHeight: 'calc(85vh - 160px)' }}>
-              <p className="text-sm text-muted-foreground mb-4">
-                Deseja manter as datas originais ou escolher novas datas para sua viagem?
-              </p>
-              <button
-                onClick={() => {
-                  setShowDateChoice(false);
-                  onViewPurchasedItinerary?.(itineraryId);
-                }}
-                className="w-full flex items-center gap-4 p-4 rounded-2xl mb-3 transition-all active:scale-[0.98]"
-                style={{
-                  background: dateMode === 'keep' ? 'rgba(157, 204, 54, 0.1)' : '#F2F2F2',
-                  border: dateMode === 'keep' ? '2px solid #9DCC36' : '2px solid transparent',
-                }}
-              >
-                <div
-                  className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0"
-                  style={{ background: dateMode === 'keep' ? 'rgba(157, 204, 54, 0.15)' : '#E5E7EB' }}
-                >
-                  <Icon name="calendar_today" size={20} style={{ color: dateMode === 'keep' ? '#9DCC36' : '#6B7280' }} />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-semibold text-foreground">Manter datas originais</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {dataset?.startDate && dataset?.endDate ? `${format(dataset.startDate, "dd MMM", { locale: ptBR })} — ${format(dataset.endDate, "dd MMM yyyy", { locale: ptBR })}` : ''}
-                  </p>
-                </div>
-              </button>
-              <button
-                onClick={() => setDateMode('change')}
-                className="w-full flex items-center gap-4 p-4 rounded-2xl mb-4 transition-all active:scale-[0.98]"
-                style={{
-                  background: dateMode === 'change' ? 'rgba(157, 204, 54, 0.1)' : '#F2F2F2',
-                  border: dateMode === 'change' ? '2px solid #9DCC36' : '2px solid transparent',
-                }}
-              >
-                <div
-                  className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0"
-                  style={{ background: dateMode === 'change' ? 'rgba(157, 204, 54, 0.15)' : '#E5E7EB' }}
-                >
-                  <Icon name="calendar_month" size={20} style={{ color: dateMode === 'change' ? '#9DCC36' : '#6B7280' }} />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-semibold text-foreground">Escolher novas datas</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Selecione a data de início</p>
-                </div>
-              </button>
-              {dateMode === 'change' && (
-                <div className="mb-4">
-                  <Calendar
-                    mode="single"
-                    selected={newStartDate}
-                    onSelect={(d) => {
-                      setNewStartDate(d);
-                      if (d) {
-                        const end = addDays(d, totalDaysCount);
-                        setShowDateChoice(false);
-                        onViewPurchasedItinerary?.(itineraryId, d, end);
-                      }
-                    }}
-                    disabled={(date) => date < new Date()}
-                    scrollable
-                    className={cn("pointer-events-auto w-full p-0")}
-                    classNames={{
-                      months: "w-full",
-                      month: "w-full space-y-4",
-                      table: "w-full border-collapse",
-                      head_row: "flex w-full",
-                      head_cell: "flex-1 text-muted-foreground font-normal text-[0.75rem] lowercase text-center",
-                      row: "flex w-full mt-1",
-                      cell: "flex-1 relative text-center text-sm p-0 focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-primary-official/20 [&:has([aria-selected].day-range-start)]:rounded-l-full [&:has([aria-selected].day-range-end)]:rounded-r-full",
-                      day: "h-10 w-full p-0 font-normal inline-flex items-center justify-center transition-colors hover:bg-muted rounded-full aria-selected:opacity-100",
-                      day_selected: "!bg-primary-official !text-[#1A1C40] rounded-full hover:!bg-primary-official focus:!bg-primary-official",
-                      day_today: "bg-[#141530] text-white rounded-full hover:bg-[#141530] focus:bg-[#141530] aria-selected:!bg-primary-official aria-selected:!text-white",
-                      day_disabled: "text-muted-foreground opacity-50",
-                      day_outside: "text-muted-foreground opacity-50",
-                    }}
-                    locale={ptBR}
-                  />
-                </div>
-              )}
-            </div>
-
-          </div>
-        </div>
-      )}
-
-      {/* Details bottom sheet */}
-      {showDetailsSheet && (
-        <div className="fixed inset-0 z-[60] bg-black/40" onClick={() => setShowDetailsSheet(false)}>
-          <div
-            className="absolute bottom-0 left-1/2 -translate-x-1/2 w-full w-full bg-card rounded-t-3xl animate-in slide-in-from-bottom duration-300"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center pt-3 pb-1">
-              <div className="w-10 h-1 rounded-full bg-muted" />
-            </div>
-            <div className="flex items-center justify-between px-5 pb-3 pt-2">
-              <h3 className="text-lg font-bold text-foreground">Mais detalhes</h3>
-              <button
-                onClick={() => setShowDetailsSheet(false)}
-                className="w-8 h-8 flex items-center justify-center"
-              >
-                <Icon name="close" size={20} className="text-muted-foreground" />
-              </button>
-            </div>
-            <div className="px-5 pb-6 space-y-1">
-              <button
-                onClick={() => {
-                  setShowDetailsSheet(false);
-                  shareItinerary({
-                    title: itineraryData.title,
-                    author: itineraryData.author,
-                    description: `${derivedDays.length} dias, ${itineraryData.places} locais. A partir de R$ ${itineraryData.price.toFixed(2).replace('.', ',')}`,
-                    datasetId: itineraryId,
-                  });
-                }}
-                className="w-full flex items-center gap-3 p-3 rounded-xl active:bg-muted transition-colors"
-              >
-                <Icon name="share" size={20} />
-                <span className="text-sm font-medium">Compartilhar</span>
-              </button>
-              <button
-                onClick={() => {
-                  setShowDetailsSheet(false);
-                  setReportSheetOpen(true);
-                }}
-                className="w-full flex items-center gap-3 p-3 rounded-xl active:bg-muted transition-colors text-red-600"
-              >
-                <Icon name="error" size={20} className="text-red-600" />
-                <span className="text-sm font-medium">Denunciar conteúdo</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-
-
-      <ReportSheet
-        open={reportSheetOpen}
-        onClose={() => setReportSheetOpen(false)}
-        targetType="itinerary"
-        targetName={itineraryData.title}
-        onSubmit={async ({ reasonLabel, details }) => {
-          // Persiste como denúncia ao autor com contexto do roteiro.
-          let authorUserId: string | undefined;
-          const usernameRaw = (itineraryData.authorUsername || '').replace(/^@/, '').trim();
-          if (usernameRaw) {
-            try {
-              const { data } = await supabase
-                .from('profiles_public')
-                .select('user_id')
-                .ilike('username', usernameRaw)
-                .maybeSingle();
-              if (data?.user_id) authorUserId = data.user_id as string;
-            } catch {/* segue */ }
-          }
-          const reason = `Roteiro denunciado: ${reasonLabel}`;
-          const composedDetails = `Roteiro: ${itineraryData.title} (id: ${itineraryData.id})\n\n${details || '(sem detalhes adicionais)'}`;
-          if (authorUserId) {
-            const { reportProfile } = await import('@/lib/socialInteractions');
-            await reportProfile(authorUserId, reason, composedDetails);
-          } else {
-            console.warn('[MarketplaceItinerary] autor não identificado — denúncia registrada localmente', { reason, composedDetails });
-          }
-        }}
-      />
     </div>
   );
 }

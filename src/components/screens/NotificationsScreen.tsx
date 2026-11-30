@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
 import { Icon } from '@/components/ui/Icon';
-import { useCart } from '@/contexts/CartContext';
 import { BackButton } from '@/components/ui/BackButton';
 import { useNotifications, type AppNotification } from '@/hooks/use-notifications';
 import { useAuth } from '@/contexts/AuthContext';
@@ -11,7 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 interface Notification {
   id: number | string;
-  type: 'comment' | 'save' | 'collab' | 'purchase' | 'ai' | 'trip' | 'promo' | 'cart' | 'review' | 'follow' | 'new_sale';
+  type: 'comment' | 'save' | 'collab' | 'purchase' | 'ai' | 'trip' | 'promo' | 'review' | 'follow' | 'new_sale';
   actionType: 'navigate' | 'read-only' | 'collab-action';
   avatar?: string;
   icon?: string;
@@ -35,7 +34,6 @@ interface NotificationsScreenProps {
   onNavigateToAI?: () => void;
   onNavigateToTripReminders?: () => void;
   onNavigateToPromo?: () => void;
-  onNavigateToCart?: () => void;
   onNavigateToPurchases?: () => void;
 }
 
@@ -89,39 +87,21 @@ const dbNotificationToItem = (item: AppNotification): Notification => {
   };
 };
 
-export function NotificationsScreen({ onBack, onNavigateToItinerary, onNavigateToSales, onNavigateToAI, onNavigateToTripReminders, onNavigateToPromo, onNavigateToCart, onNavigateToPurchases }: NotificationsScreenProps) {
-  const { itemCount: cartCount } = useCart();
+export function NotificationsScreen({ onBack, onNavigateToItinerary, onNavigateToSales, onNavigateToAI, onNavigateToTripReminders, onNavigateToPromo, onNavigateToPurchases }: NotificationsScreenProps) {
   const { notifications: savedNotifications, markAsRead: markSavedNotificationAsRead, loading: notificationsLoading } = useNotifications();
   const { session } = useAuth();
-  const [dismissed, setDismissed] = useState<Record<string, boolean>>({});
+  const [, setDismissed] = useState<Record<string, boolean>>({});
   const [readMap, setReadMap] = useState<Record<string, boolean>>({});
   const [collabResponded, setCollabResponded] = useState<Record<string, 'accepted' | 'declined'>>({});
 
   const notifications = useMemo<Notification[]>(() => {
     const dynamic: Notification[] = [];
 
-    if (cartCount > 0 && !dismissed['cart']) {
-      dynamic.push({
-        id: -1,
-        type: 'cart',
-        actionType: 'navigate',
-        icon: 'shopping_cart',
-        iconBg: '#FFE7CC',
-        iconColor: '#B8651A',
-        text: cartCount === 1
-          ? 'Você tem 1 roteiro no carrinho aguardando pagamento.'
-          : `Você tem ${cartCount} roteiros no carrinho aguardando pagamento.`,
-        timestamp: 'Agora',
-        read: false,
-        group: 'Hoje',
-      });
-    }
-
     return [...savedNotifications.map(dbNotificationToItem), ...dynamic].map((n) => ({
       ...n,
       read: readMap[String(n.id)] ?? n.read,
     }));
-  }, [cartCount, dismissed, readMap, savedNotifications]);
+  }, [readMap, savedNotifications]);
 
   const markAsRead = (id: number | string) => {
     setReadMap((prev) => ({ ...prev, [String(id)]: true }));
@@ -160,10 +140,6 @@ export function NotificationsScreen({ onBack, onNavigateToItinerary, onNavigateT
         break;
       case 'promo':
         onNavigateToPromo?.();
-        break;
-      case 'cart':
-        setDismissed((prev) => ({ ...prev, cart: true }));
-        onNavigateToCart?.();
         break;
       case 'review':
         setDismissed((prev) => ({ ...prev, review: true }));

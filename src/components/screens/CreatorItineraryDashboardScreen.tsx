@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useBackHandler } from '@/lib/backStack';
-import { format, subDays, startOfDay, differenceInDays } from 'date-fns';
+import { format, subDays, startOfDay, differenceInDays, isToday } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
@@ -11,7 +11,7 @@ import { EditPublishSheet } from '@/components/travel/EditPublishSheet';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { resolveTripThumbnailImages } from '@/lib/coverImageResolver';
-import { updateItinerary, updateStoreListing, duplicateItinerary } from '@/lib/itinerariesApi';
+import { updateItinerary, updateStoreListing, duplicateItinerary, unpublishItinerary } from '@/lib/itinerariesApi';
 import { shareItinerary } from '@/lib/shareItinerary';
 import type { UserItinerary } from '@/lib/itinerariesApi';
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -235,7 +235,11 @@ export function CreatorItineraryDashboardScreen({
   useEffect(() => setIsPaused(itinerary.isPaused ?? false), [itinerary.isPaused]);
 
   const handleUnpublish = async () => {
-    await updateItinerary(localItinerary.id, { isPublic: false });
+    const ok = await unpublishItinerary(String(localItinerary.id));
+    if (!ok) {
+      toast.error('Não foi possível remover o roteiro do marketplace');
+      return;
+    }
     toast.success('Roteiro removido do marketplace');
     onUnpublished?.();
   };
@@ -509,9 +513,9 @@ export function CreatorItineraryDashboardScreen({
 
         {/* Recent sales */}
         <div className="px-4">
-          <div className="bg-transparent border border-[#CACAD0] rounded-[16px] p-4">
+          <div className="bg-transparent">
             <h3 className="font-['Urbanist'] font-medium text-[14px] leading-[17px] text-[#141530] mb-4">
-              Vendas recentes
+              Histórico de vendas
             </h3>
             {loading ? (
               <p className="text-muted-foreground text-xs">Carregando…</p>
@@ -528,7 +532,7 @@ export function CreatorItineraryDashboardScreen({
                 </p>
               </div>
             ) : (
-              <ul className="flex flex-col gap-4">
+              <ul className="flex flex-col divide-y divide-[#E7E7EE]">
                 {filteredSales.slice(0, 10).map(s => {
                   const buyer = buyers[s.buyer_id];
                   const initials = (buyer?.name || '?')
@@ -537,32 +541,32 @@ export function CreatorItineraryDashboardScreen({
                     .slice(0, 2)
                     .join('')
                     .toUpperCase();
+                  const saleDate = new Date(s.created_at);
+                  const dateLabel = isToday(saleDate)
+                    ? `Hoje, ${format(saleDate, 'HH:mm')}`
+                    : format(saleDate, "d 'de' MMM, HH:mm", { locale: ptBR });
                   return (
-                    <li key={s.id} className="flex items-center gap-3">
+                    <li key={s.id} className="flex flex-row items-center gap-3 py-4 box-content h-[55px] self-stretch first:pt-0 last:pb-0">
                       {buyer?.avatar_url ? (
                         <img
                           src={buyer.avatar_url}
                           alt={buyer?.name ?? ''}
-                          className="w-10 h-10 rounded-full object-cover"
+                          className="w-[55px] h-[55px] rounded-full object-cover flex-shrink-0"
                         />
                       ) : (
-                        <div className="w-10 h-10 rounded-full bg-[#F3F3F3] flex items-center justify-center">
+                        <div className="w-[55px] h-[55px] rounded-full bg-[#F3F3F3] flex items-center justify-center flex-shrink-0">
                           <span className="text-[14px] font-semibold text-[#141530]">
                             {initials}
                           </span>
                         </div>
                       )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[14px] font-semibold text-[#141530] truncate">
-                          {buyer?.name || 'Comprador'}
-                        </p>
-                        <p className="text-[#7F7F7F] text-[12px] font-medium">
-                          {format(new Date(s.created_at), "d 'de' MMM, HH:mm", { locale: ptBR })}
-                        </p>
+                      <p className="flex-1 min-w-0 text-[14px] font-medium text-[#141530] truncate">
+                        Comprado por {buyer?.name || 'Comprador'}
+                      </p>
+                      <div className="flex flex-col items-end flex-shrink-0">
+                        <span className="text-[14px] font-semibold text-[#2E7D32]">+ {formatBRL(s.gross_cents)}</span>
+                        <span className="text-[#7F7F7F] text-[12px] font-medium">{dateLabel}</span>
                       </div>
-                      <span className="text-[14px] font-semibold text-[#141530]">
-                        {formatBRL(s.gross_cents)}
-                      </span>
                     </li>
                   );
                 })}

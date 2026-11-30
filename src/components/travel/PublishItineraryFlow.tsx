@@ -205,7 +205,7 @@ export function PublishItineraryFlow({
   if (showFAQ) {
     return (
       <div className="fixed inset-0 z-[220] bg-background w-full h-full overflow-y-auto pb-safe">
-        <HelpCenterScreen onBack={() => setShowFAQ(false)} hideTourGuide={true} />
+        <HelpCenterScreen onBack={() => setShowFAQ(false)} />
       </div>
     );
   }

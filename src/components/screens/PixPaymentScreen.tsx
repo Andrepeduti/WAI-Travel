@@ -1,166 +1,150 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Smartphone, CheckCircle2, Clock } from 'lucide-react';
 import { Icon } from '@/components/ui/Icon';
 import { BackButton } from '@/components/ui/BackButton';
+import {
+  formatCents,
+  startPixCharge,
+  waitForPayment,
+  type PaymentReceipt,
+  type PixCharge,
+} from '@/lib/payment';
+import { toast } from 'sonner';
 
 interface PixPaymentScreenProps {
-  total: number;
+  itineraryId: string;
+  couponCode: string | null;
   onBack: () => void;
   onExpired: () => void;
-  onPaymentConfirmed: () => void;
+  onPaid: (receipt: PaymentReceipt) => void;
 }
 
-const PIX_CODE = '00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-7890-abcd-ef1234567890520400005303986540555.005802BR5925WAITRAVEL LTDA6009SAO PAULO62140510abc12345676304A1B2';
+const STEPS = [
+  { icon: Smartphone, title: 'Acesse seu banco', desc: 'Abra o app do seu banco e escolha a opção Pix Copia e Cola.' },
+  { icon: CheckCircle2, title: 'Confirme o pagamento', desc: 'Cole o código, confira os dados e confirme a transação.' },
+  { icon: Clock, title: 'Aguarde a confirmação', desc: 'Após a confirmação do pagamento, sua compra será confirmada.' },
+];
 
-const TOTAL_SECONDS = 5 * 60;
+function formatDeadline(iso: string) {
+  const d = new Date(iso);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm} às ${hh}:${mi}`;
+}
 
-export function PixPaymentScreen({ total, onBack, onExpired, onPaymentConfirmed }: PixPaymentScreenProps) {
-  const [secondsLeft, setSecondsLeft] = useState(TOTAL_SECONDS);
+/** "Aguardando pagamento" do Pix: QR Code + copia e cola, confirmação via webhook. */
+export function PixPaymentScreen({ itineraryId, couponCode, onBack, onExpired, onPaid }: PixPaymentScreenProps) {
+  const [charge, setCharge] = useState<PixCharge | null>(null);
   const [copied, setCopied] = useState(false);
-  const [showHowItWorks, setShowHowItWorks] = useState(false);
+  // Uma única cobrança por abertura da tela (o StrictMode monta o efeito duas vezes em dev).
+  const chargeRequest = useRef<Promise<PixCharge> | null>(null);
 
   useEffect(() => {
-    if (secondsLeft <= 0) {
-      onExpired();
-      return;
-    }
-    const timer = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
-    return () => clearInterval(timer);
-  }, [secondsLeft, onExpired]);
+    let cancelled = false;
+    const controller = new AbortController();
+    chargeRequest.current ??= startPixCharge({ itineraryId, couponCode });
 
-  const minutes = Math.floor(secondsLeft / 60);
-  const seconds = secondsLeft % 60;
-  const progress = secondsLeft / TOTAL_SECONDS;
+    chargeRequest.current
+      .then(async (c) => {
+        if (cancelled) return;
+        setCharge(c);
+        const receipt = await waitForPayment(c.saleId, controller.signal);
+        if (!cancelled) onPaid(receipt);
+      })
+      .catch((e: unknown) => {
+        if (cancelled || (e as { name?: string })?.name === 'AbortError') return;
+        toast.error(e instanceof Error ? e.message : 'Não foi possível gerar o Pix.');
+        onBack();
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itineraryId, couponCode]);
+
+  // Expiração da cobrança.
+  useEffect(() => {
+    if (!charge) return;
+    const ms = new Date(charge.expiresAt).getTime() - Date.now();
+    const t = setTimeout(onExpired, Math.max(0, ms));
+    return () => clearTimeout(t);
+  }, [charge, onExpired]);
 
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(PIX_CODE).then(() => {
+    if (!charge) return;
+    navigator.clipboard.writeText(charge.code).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     });
-  }, []);
-
-  const isUrgent = secondsLeft <= 60;
-
-  const truncatedCode = PIX_CODE.slice(0, 36) + '...';
+  }, [charge]);
 
   return (
-    <div className="min-h-[100dvh] bg-background flex flex-col">
-      {/* Header */}
- <header className="sticky top-0 z-20 bg-background px-5 pb-3">
-        <div className="flex items-center gap-3" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
+    <div className="min-h-[100dvh] bg-[#F2F2F2] flex flex-col">
+      <header className="px-4 pb-1">
+        <div style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
           <BackButton onClick={onBack} />
         </div>
       </header>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto px-5 pt-6 pb-48">
-        {/* Title & subtitle */}
-        <div className="text-center mb-6">
-          <div className="flex justify-center mb-4">
-            <Icon name="schedule" size={40} style={{ color: '#1A1C40' }} />
+      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-10">
+        <Icon name="schedule" size={36} style={{ color: '#1A1C40' }} />
+        <h2 className="text-[22px] font-bold text-foreground mt-4 mb-1">Aguardando pagamento</h2>
+        <p className="text-sm text-muted-foreground mb-5">Pague via Pix para confirmar sua compra.</p>
+
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <div className="rounded-2xl bg-white p-4">
+            <p className="text-xs text-muted-foreground mb-1">Valor</p>
+            <p className="text-[15px] font-medium text-foreground">{charge ? formatCents(charge.totalCents) : '—'}</p>
           </div>
-          <h2 className="text-xl font-bold text-foreground my-0 mt-[24px] mb-2">Aguardando pagamento</h2>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            Copie o código abaixo e faça o pagamento no Pix no seu aplicativo de pagamentos
-          </p>
-        </div>
-
-        {/* Pix code row */}
-        <button
-          onClick={handleCopy}
-          className="w-full rounded-2xl p-4 flex items-center gap-2 mb-8 active:scale-[0.98] transition-all"
-          style={{ background: '#F2F2F2' }}
-        >
-          <span className="text-sm font-mono text-foreground truncate flex-1 text-left">{truncatedCode}</span>
-          <span
-            className="inline-flex items-center justify-center w-7 h-7 rounded-lg flex-shrink-0"
-            style={{ background: copied ? '#9DCC36' : '#1A1C40' }}
-          >
-            <Icon
-              name={copied ? 'check' : 'content_copy'}
-              size={16}
-              style={{ color: '#fff' }}
-            />
-          </span>
-        </button>
-
-        {/* Timer section */}
-        <div className="mb-2">
-          <p className="text-sm text-muted-foreground mb-2">Tempo para realizar o pagamento:</p>
-          <p className="text-4xl font-bold tabular-nums mb-3" style={{ color: isUrgent ? 'hsl(var(--destructive))' : '#1A1C40' }}>
-            {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-          </p>
-          {/* Progress bar */}
-          <div className="w-full h-1.5 rounded-full bg-border overflow-hidden mb-3">
-            <div
-              className="h-full rounded-full transition-all duration-1000 ease-linear"
-              style={{
-                width: `${progress * 100}%`,
-                background: isUrgent ? 'hsl(var(--destructive))' : '#1A1C40',
-              }}
-            />
+          <div className="rounded-2xl bg-white p-4">
+            <p className="text-xs text-muted-foreground mb-1">Pague até</p>
+            <p className="text-[15px] font-medium text-foreground">{charge ? formatDeadline(charge.expiresAt) : '—'}</p>
           </div>
-          <p className="text-sm text-muted-foreground">Após esse tempo, o pedido será cancelado.</p>
         </div>
 
-        {/* Amount */}
-        <div className="text-center my-6 py-4 rounded-2xl" style={{ background: '#F2F2F2' }}>
-          <p className="text-sm text-muted-foreground mb-1">Valor a pagar</p>
-          <p className="text-2xl font-bold text-foreground">R$ {total.toFixed(2).replace('.', ',')}</p>
-        </div>
-
-        {/* How it works */}
-        <button
-          onClick={() => setShowHowItWorks(!showHowItWorks)}
-          className="w-full text-center py-3 active:scale-[0.98] transition-all"
-        >
-          <span className="text-sm font-semibold underline" style={{ color: '#1A1C40' }}>
-            Como funciona?
-          </span>
-        </button>
-
-        {showHowItWorks && (
-          <div className="rounded-2xl p-4 mt-2" style={{ background: '#F8F8F8' }}>
-            <div className="space-y-3">
-              {[
-                'Copie o código Pix abaixo',
-                'Abra o app do seu banco',
-                'Escolha pagar com Pix "Copia e Cola"',
-                'Cole o código e confirme o pagamento',
-              ].map((step, i) => (
-                <div key={i} className="flex items-start gap-3">
-                  <div
-                    className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold"
-                    style={{ background: '#1A1C40', color: '#fff' }}
-                  >
-                    {i + 1}
-                  </div>
-                  <p className="text-sm text-foreground pt-0.5">{step}</p>
-                </div>
-              ))}
-            </div>
+        {charge?.qrImage && (
+          <div className="rounded-2xl bg-white p-4 mb-3 flex justify-center">
+            <img src={charge.qrImage} alt="QR Code do Pix" className="w-48 h-48" />
           </div>
         )}
-      </div>
 
-      {/* Fixed footer */}
-      <div
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full w-full bg-background border-t border-border z-30 px-5 pt-4 space-y-3"
-        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      >
         <button
           onClick={handleCopy}
-          className="w-full h-14 rounded-2xl font-bold text-base transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-          style={{ background: '#9DCC36', color: '#141530' }}
+          disabled={!charge}
+          className="w-full rounded-2xl bg-white p-4 flex items-center gap-3 mb-3 active:scale-[0.99] transition-transform text-left"
         >
-          {copied ? 'Código copiado!' : 'Copiar código'}
+          <Icon name="pix" size={22} style={{ color: '#32BCAD' }} />
+          <span className="text-sm text-foreground truncate flex-1">{charge ? charge.code : 'Gerando código…'}</span>
+          <Icon name={copied ? 'check' : 'content_copy'} size={18} style={{ color: '#9DCC36' }} />
         </button>
+
         <button
-          onClick={onPaymentConfirmed}
-          className="w-full h-14 rounded-2xl font-bold text-base transition-all active:scale-[0.98] flex items-center justify-center gap-2 border-2"
-          style={{ borderColor: '#1A1C40', color: '#1A1C40', background: 'transparent' }}
+          onClick={handleCopy}
+          disabled={!charge}
+          className="w-full h-12 rounded-2xl text-sm font-semibold border-2 active:scale-[0.98] transition-transform mb-5 disabled:opacity-50"
+          style={{ borderColor: '#1A1C40', color: '#1A1C40' }}
         >
-          Já fiz o pagamento
+          {copied ? 'Código copiado!' : 'Copiar código PIX'}
         </button>
+
+        <div className="rounded-2xl bg-white p-4">
+          <h3 className="text-base font-semibold text-foreground mb-3">Como pagar com Pix</h3>
+          {STEPS.map(({ icon: StepIcon, title, desc }, i) => (
+            <div key={title} className={i < STEPS.length - 1 ? 'pb-3 mb-3 border-b border-border' : ''}>
+              <div className="flex items-start gap-3">
+                <StepIcon size={20} color="#3B82F6" className="mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="text-[14px] font-medium text-foreground">{title}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

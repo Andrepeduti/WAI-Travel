@@ -300,6 +300,13 @@
   }
 }
 
+/* Darker placeholder for every text field (overrides per-component placeholder: utilities). */
+input::placeholder,
+textarea::placeholder {
+  color: #555555 !important;
+  opacity: 1;
+}
+
 /* Icons use @heroicons/react SVG components */
 
 @layer components {
@@ -549,7 +556,7 @@
 
   /* Form Input */
   .form-input {
-    @apply w-full px-4 py-3 rounded-xl border border-border bg-field;
+    @apply w-full px-4 py-3 rounded-[12px] border border-transparent bg-field;
     font-size: var(--text-base);
   }
 

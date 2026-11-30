@@ -44,7 +44,10 @@ interface HomeScreenProps {
   onBoostListing?: (itineraryId: string) => void;
 }
 
-const RECOMMENDED_TITLE = 'Roteiros para você';
+// "Seus roteiros à venda" (com "Impulsionar venda") ainda não faz parte do produto — oculto provisoriamente.
+const SHOW_MY_SALES_SECTION = false;
+
+const RECOMMENDED_TITLE ='Roteiros para você';
 
 export function HomeScreen({
   onRecommendedItineraryClick,
@@ -122,12 +125,14 @@ export function HomeScreen({
         {!modulesLoading && modules.map(renderModule)}
 
         {/* Módulo fixo logo abaixo dos voláteis */}
-        <MySalesSection
-          listings={mySalesListings}
-          onListingClick={onMySalesListingClick}
-          onSeeAll={onSeeAllMySales}
-          onBoost={onBoostListing}
-        />
+        {SHOW_MY_SALES_SECTION && (
+          <MySalesSection
+            listings={mySalesListings}
+            onListingClick={onMySalesListingClick}
+            onSeeAll={onSeeAllMySales}
+            onBoost={onBoostListing}
+          />
+        )}
 
         <RecommendedItinerariesSection
           itineraries={recommended}

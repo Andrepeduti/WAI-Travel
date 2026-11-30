@@ -5,7 +5,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
-import { CartProvider } from "./contexts/CartContext";
 import { FavoritesProvider } from "./contexts/FavoritesContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import { RequireOnboarding } from "./components/auth/RequireOnboarding";
@@ -20,7 +19,8 @@ const FollowListPage = lazy(() => import("./pages/FollowListPage"));
 const AuthPage = lazy(() => import("./pages/AuthPage"));
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
 const InvitePage = lazy(() => import("./pages/InvitePage"));
-const SharedItineraryPage = lazy(() => import("./pages/SharedItineraryPage"));
+const ReferralRedirectPage = lazy(() => import("./pages/ReferralRedirectPage"));
+const SharedItineraryPage =lazy(() => import("./pages/SharedItineraryPage"));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 
 import { Loader2 } from "lucide-react";
@@ -34,7 +34,6 @@ const RouteFallback = () => (
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <CartProvider>
         <FavoritesProvider>
           <TooltipProvider>
             <Toaster />
@@ -49,6 +48,7 @@ const App = () => (
                     <Route path="/auth" element={<Navigate to="/login" replace />} />
                     <Route path="/onboarding" element={<OnboardingPage />} />
                     <Route path="/convite/:token" element={<InvitePage />} />
+                    <Route path="/i/:code" element={<ReferralRedirectPage />} />
                     <Route path="/erro" element={<NotFound />} />
                     <Route path="/" element={<Navigate to="/home" replace />} />
                     <Route path="/home" element={<RequireOnboarding><Index /></RequireOnboarding>} />
@@ -67,7 +67,6 @@ const App = () => (
             </BrowserRouter>
           </TooltipProvider>
         </FavoritesProvider>
-      </CartProvider>
     </AuthProvider>
   </QueryClientProvider>
 );

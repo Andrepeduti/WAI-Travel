@@ -2,3 +2,9 @@ project_id = "zzpepelfgjusnnpkdbug"
 
 [functions.extract-video-places]
 verify_jwt = false
+
+[functions.webhook-abacatepay]
+verify_jwt = false
+
+[functions.repasse-criadores]
+verify_jwt = false

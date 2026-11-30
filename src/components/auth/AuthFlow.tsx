@@ -180,7 +180,7 @@ function WelcomeCard({ onSignup, onLogin, onGoogle, onApple }: { onSignup: () =>
       <p className="text-center text-[11px] text-white/55 mt-5 leading-relaxed">
         Ao continuar, você concorda com os{' '}
         <span className="text-white/90 font-semibold underline">Termos</span> e a{' '}
-        <span className="text-white/90 font-semibold underline">Política de privacidade</span>.
+        <span className="text-white/90 font-semibold underline">Política de Privacidade</span>.
       </p>
     </motion.div>
   );
@@ -686,7 +686,7 @@ function AppleButton({ onClick }: { onClick: () => void }) {
       className="w-full h-12 mt-2.5 rounded-2xl bg-[#000000] flex items-center justify-center gap-2.5 text-white text-[14px] font-semibold hover:bg-[#1a1a1a] transition-colors active:scale-[0.99]"
     >
       <svg width="22" height="22" viewBox="0 0 24 24" fill="white">
-        <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.68.727-1.338 2.208-1.143 3.61 1.35.105 2.623-.624 3.43-1.598z"/>
+        <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.68.727-1.338 2.208-1.143 3.61 1.35.105 2.623-.624 3.43-1.598z" />
       </svg>
       Continuar com Apple
     </button>

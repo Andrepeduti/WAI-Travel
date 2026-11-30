@@ -91,30 +91,17 @@ export function AllReviewsScreen({ creatorName, reviews, averageRating, onBack }
       {/* AI Insight Summary */}
       {reviews.length > 0 && (
         <div className="px-5 mb-4">
-          <div
-            className="card-base p-4"
-            style={{ background: 'linear-gradient(135deg, #f3e8ff 0%, #e0f2fe 100%)' }}
-          >
-            {/* Header */}
-            <div className="flex items-start gap-2 mb-3">
-              <div className="w-6 h-6 rounded-full bg-purple-500 flex items-center justify-center flex-shrink-0">
-                <span className="text-white text-xs">✨</span>
-              </div>
-              <p className="text-[12px] font-bold text-purple-700">Resumo por IA</p>
+          <div className="rounded-[16px] bg-[#E8E8EC] p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <Icon name="auto_awesome" size={22} style={{ color: '#8B5CF6' }} />
+              <p className="text-[16px] font-semibold text-[#1A1C40]">Resumo das avaliações</p>
             </div>
-
-            {/* AI summary text */}
-            <p className="text-[13px] text-gray-700 leading-relaxed mb-3">
-              {aiInsight}
+            <p className="text-[14px] text-foreground/70 leading-relaxed mb-3">
+              “{aiInsight}”
             </p>
-
-            {/* Rating footer */}
-            <div className="flex items-center gap-2 pt-3 border-t border-purple-200">
-              <Icon name="star" size={14} filled style={{ color: '#F2B90C' }} />
-              <span className="text-[12px] font-semibold text-purple-700">
-                {averageRating.toFixed(1)} · {reviews.length} {reviews.length === 1 ? 'avaliação analisada' : 'avaliações analisadas'}
-              </span>
-            </div>
+            <p className="text-[12px] text-muted-foreground">
+              Síntese a partir de {reviews.length} {reviews.length === 1 ? 'avaliação' : 'avaliações'}
+            </p>
           </div>
         </div>
       )}
@@ -149,7 +136,7 @@ export function AllReviewsScreen({ creatorName, reviews, averageRating, onBack }
       {/* List */}
       <div className="px-5 flex flex-col gap-3">
         {sortedReviews.length === 0 ? (
-          <div className="card-base p-6 flex flex-col items-center gap-2">
+          <div className="bg-card rounded-2xl p-6 flex flex-col items-center gap-2">
             <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: '#F2F2F2' }}>
               <Icon name="chat" size={22} className="text-muted-foreground" />
             </div>
@@ -161,7 +148,7 @@ export function AllReviewsScreen({ creatorName, reviews, averageRating, onBack }
           sortedReviews.map((review, idx) => {
             const rating = review.rating ?? 5;
             return (
-              <div key={idx} className="card-base p-4">
+              <div key={idx} className="bg-card rounded-2xl p-4">
                 <div className="flex items-start gap-3">
                   <img
                     src={review.avatar}

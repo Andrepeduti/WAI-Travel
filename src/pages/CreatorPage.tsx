@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CreatorDashboardScreen } from '@/components/screens/CreatorDashboardScreen';
-import { EditProfileScreen } from '@/components/screens/EditProfileScreen';
+import { PersonalInfoScreen } from '@/components/screens/PersonalInfoScreen';
 import { SalesSummaryScreen } from '@/components/screens/SalesSummaryScreen';
 
 type SubScreen = 'main' | 'edit' | 'sales';
@@ -12,7 +12,7 @@ const CreatorPage = () => {
 
   const content = (() => {
     if (subScreen === 'edit') {
-      return <EditProfileScreen onBack={() => setSubScreen('main')} onSave={() => setSubScreen('main')} />;
+      return <PersonalInfoScreen onBack={() => setSubScreen('main')} />;
     }
 
     if (subScreen === 'sales') {

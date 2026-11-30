@@ -1,15 +1,17 @@
 import { supabase } from '@/integrations/supabase/client';
-import { UserItinerary } from './itinerariesApi';
+import { UserItinerary, sanitizeListingTags } from './itinerariesApi';
 
 export interface MarketplaceItinerary extends UserItinerary {
   authorName: string;
   authorUsername: string;
   authorAvatar: string;
+  salesCount?: number;
 }
 
 export interface Review {
   id: string;
   userName: string;
+  userUsername?: string;
   userImage: string;
   rating: number;
   date: string;
@@ -41,11 +43,13 @@ export async function getMarketplaceItinerary(id: string): Promise<MarketplaceIt
     .eq('user_id', data.user_id)
     .maybeSingle();
 
-  const { data: listing } = await supabase
+  const { data: listing, error: listingError } = await supabase
     .from('itinerary_store_listing')
-    .select('listed_description')
+    .select('listed_description, tags, seasons, price_cents, sales_count')
     .eq('itinerary_id', id)
     .maybeSingle();
+
+  if (listingError) console.error('[marketplaceApi] listing error', listingError);
 
   return {
     id: data.id,
@@ -58,9 +62,13 @@ export async function getMarketplaceItinerary(id: string): Promise<MarketplaceIt
     places: data.places_count ?? 0,
     sourceDatasetId: null,
     isPublic: false,
-    priceCents: null,
+    priceCents: listing?.price_cents ?? null,
     description: listing?.listed_description ?? '',
-    tags: [],
+    tags: sanitizeListingTags(listing?.tags),
+    seasons: listing?.seasons ?? [],
+    isFlexible: data.is_flexible ?? false,
+    durationDays: data.duration_days ?? undefined,
+    salesCount: listing?.sales_count ?? 0,
     userId: data.user_id,
     authorName: profile?.name || profile?.username || 'Viajante',
     authorUsername: profile?.username || '',
@@ -106,6 +114,7 @@ export async function getItineraryReviews(itineraryId: string): Promise<Review[]
     return {
       id: row.id,
       userName: profile?.name || profile?.username || 'Viajante',
+      userUsername: profile?.username || undefined,
       userImage: profile?.avatar_url || '',
       rating: row.rating,
       date: new Date(row.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }),

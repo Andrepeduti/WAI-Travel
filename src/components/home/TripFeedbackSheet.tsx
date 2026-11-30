@@ -104,7 +104,7 @@ export function TripFeedbackSheet({ open, itineraryId, initialLiked, onClose }: 
             type="button"
             onClick={handleSubmit}
             disabled={liked === null || sending}
-            className="w-full h-12 rounded-[16px] bg-[#9DCC36] text-[16px] font-bold text-[#141530] disabled:opacity-50 transition-opacity"
+            className="w-full h-12 rounded-[16px] bg-[#9DCC36] text-[16px] font-bold text-[#141530] disabled:bg-[#E5E7EB] disabled:text-[#9CA3AF] disabled:cursor-not-allowed transition-colors"
           >
             {sending ? 'Enviando…' : 'Enviar avaliação'}
           </button>

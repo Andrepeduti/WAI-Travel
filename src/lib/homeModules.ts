@@ -181,12 +181,13 @@ export function resolveHomeModules(
     })
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
 
-  // 5. Continue comprando: checkout pendente, retomado há menos de 7 dias, roteiro disponível.
+  // 5. Continue comprando: checkout pendente, retomado há menos de 7 dias, roteiro disponível
+  //    e que não seja do próprio usuário (roteiro próprio não se compra).
   const shopping = [...ctx.pendingCheckouts]
     .filter((c) => now.getTime() - new Date(c.updatedAt).getTime() < CHECKOUT_TTL_MS)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map((c) => ctx.activeListings.get(c.itineraryId))
-    .filter((it): it is PublicItinerarySearchRow => !!it);
+    .filter((it): it is PublicItinerarySearchRow => !!it && it.userId !== ctx.userId);
 
   // 6. Vistos recentemente: últimos 30 dias, disponíveis, mais recente primeiro.
   const viewed = ctx.recentlyViewed

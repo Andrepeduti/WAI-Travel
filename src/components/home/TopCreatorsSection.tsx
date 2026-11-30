@@ -53,16 +53,14 @@ export function TopCreatorsSection({ creators, loading, onCreatorClick, onSeeAll
                   height={102}
                   className="absolute left-[-35px] top-[7px] w-[102px] h-[102px] -rotate-[6.35deg] pointer-events-none"
                 />
-                <div className="relative px-3 py-4 flex flex-col items-center gap-3">
+                <div className="relative px-3 pt-3 pb-4 flex flex-col items-center gap-2">
                   <div className="w-full flex flex-col items-center gap-1">
                     <p className="max-w-full text-[16px] font-bold text-[#FEFEFE] truncate">{creator.name}</p>
                     <p className="text-[12px] font-medium text-[#FEFEFE]/60">{creatorSubtitle(creator)}</p>
                   </div>
-                  {creator.badge && (
-                    <span className="h-6 px-3 rounded-[9px] bg-[#2865B6] inline-flex items-center text-[12px] font-medium text-[#FEFEFE] whitespace-nowrap">
-                      {creator.badge}
-                    </span>
-                  )}
+                  <span className="h-6 px-3 rounded-[9px] bg-[#2865B6] inline-flex items-center text-[12px] font-medium text-[#FEFEFE] whitespace-nowrap">
+                    {creator.badge ?? 'Conhecer'}
+                  </span>
                 </div>
               </div>
             </button>

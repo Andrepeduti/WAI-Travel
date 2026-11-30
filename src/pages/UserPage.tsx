@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FriendProfileScreen, FriendProfileData } from '@/components/screens/FriendProfileScreen';
 import { CreatorProgramScreen } from '@/components/screens/CreatorProgramScreen';
-import { EditProfileScreen } from '@/components/screens/EditProfileScreen';
+import { PersonalInfoScreen } from '@/components/screens/PersonalInfoScreen';
 import { ChatScreen } from '@/components/screens/ChatScreen';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useAuth } from '@/contexts/AuthContext';
@@ -13,7 +13,7 @@ type SubScreen = 'main' | 'creator-program' | 'edit' | 'chat';
 const UserPage = () => {
   const navigate = useNavigate();
   const [subScreen, setSubScreen] = useState<SubScreen>('main');
-  const { user, refresh, loading } = useCurrentUser();
+  const { user, loading } = useCurrentUser();
   const { session, loading: authLoading } = useAuth();
 
   // Auth gate
@@ -60,13 +60,7 @@ const UserPage = () => {
 
     if (subScreen === 'edit') {
       return (
-        <EditProfileScreen
-          onBack={() => setSubScreen('main')}
-          onSave={() => {
-            refresh();
-            setSubScreen('main');
-          }}
-        />
+        <PersonalInfoScreen onBack={() => setSubScreen('main')} />
       );
     }
 

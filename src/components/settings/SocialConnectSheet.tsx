@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import { FormSheet } from '@/components/settings/FormSheet';
+import { FormSheet, FormField } from '@/components/settings/FormSheet';
 
 interface SocialConnectSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   networkLabel: string;
-  placeholder: string;
   /** Usuário atual da rede (sem @); vazio quando não conectada. */
   value: string;
   onSave: (handle: string) => void;
@@ -13,7 +12,7 @@ interface SocialConnectSheetProps {
 
 const normalizeHandle = (raw: string) => raw.replace(/^@/, '').replace(/\s+/g, '');
 
-export function SocialConnectSheet({ open, onOpenChange, networkLabel, placeholder, value, onSave }: SocialConnectSheetProps) {
+export function SocialConnectSheet({ open, onOpenChange, networkLabel, value, onSave }: SocialConnectSheetProps) {
   const [handle, setHandle] = useState(value);
 
   useEffect(() => {
@@ -29,27 +28,20 @@ export function SocialConnectSheet({ open, onOpenChange, networkLabel, placehold
     <FormSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={`Conectar ${networkLabel}`}
-      description={`Informe seu usuário do ${networkLabel} para exibir no seu perfil.`}
+      title={`Conecte seu ${networkLabel}`}      description="Compartilhe seu perfil e facilite que a comunidade conheça sobre você e seu conteúdo."
     >
       <div className="space-y-4">
-        <div className="relative">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" style={{ fontSize: 'var(--text-base)' }}>@</span>
-          <input
-            type="text"
-            value={handle}
-            onChange={(e) => setHandle(normalizeHandle(e.target.value))}
-            placeholder={placeholder}
-            autoComplete="off"
-            className="w-full rounded-xl border border-border bg-background pl-9 pr-4 py-3 text-foreground outline-none focus:border-primary transition-colors"
-            style={{ fontSize: 'var(--text-base)' }}
-          />
-        </div>
+        <FormField
+          label={`Usuário no ${networkLabel}`}
+          value={handle ? `@${handle}` : ''}
+          onChange={(v) => setHandle(normalizeHandle(v))}
+          placeholder="@usuario"
+        />
         <button
           type="button"
           onClick={handleSave}
           disabled={handle.trim() === ''}
-          className="btn-primary w-full disabled:opacity-50"
+          className="btn-primary w-full disabled:!opacity-100 disabled:!bg-[#E4E4E4] disabled:!text-[#9A9A9A]"
           style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-semibold)' }}
         >
           Conectar

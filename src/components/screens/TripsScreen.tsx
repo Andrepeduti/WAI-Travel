@@ -10,8 +10,7 @@ import { useMyItineraries } from '@/hooks/use-my-itineraries';
 import { type UserItinerary, fetchItineraryMemberAvatars, leaveItinerary } from '@/lib/itinerariesApi';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
-import { PURCHASES_CHANGED_EVENT } from '@/lib/purchasesApi';
+import { PURCHASES_CHANGED_EVENT, getOwnedPurchases, type OwnedPurchase } from '@/lib/purchasesApi';
 import { ItineraryListSkeleton } from '@/components/ui/LoadingShimmers';
 import { TripsFilterScreen } from '@/components/screens/TripsFilterScreen';
 import { DeleteConfirmSheet } from '@/components/travel/DeleteConfirmSheet';
@@ -26,7 +25,7 @@ type OriginFilter = 'all' | 'mine' | 'shared' | 'purchased';
 let cachedMemberAvatars: Record<string, any[]> = {};
 
 // Referência estável para quando a consulta ainda não retornou.
-const EMPTY_PURCHASED_IDS: Set<string> = new Set();
+const EMPTY_OWNED: Record<string, OwnedPurchase> = {};
 
 interface TripsScreenProps {
   onItineraryClick: (id: number) => void;
@@ -114,16 +113,9 @@ export function TripsScreen({
   const { data: purchasedData } = useQuery({
     queryKey: ['trips-sales', userId],
     enabled: !!userId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('itinerary_sales')
-        .select('itinerary_id')
-        .eq('buyer_id', userId!);
-      if (error) throw error;
-      return new Set((data ?? []).map((row: { itinerary_id: string }) => row.itinerary_id));
-    },
+    queryFn: getOwnedPurchases,
   });
-  const purchasedItineraryIds = purchasedData ?? EMPTY_PURCHASED_IDS;
+  const ownedPurchases = purchasedData ?? EMPTY_OWNED;
 
   useEffect(() => {
     const handler = () => queryClient.invalidateQueries({ queryKey: ['trips-sales'] });
@@ -198,15 +190,14 @@ export function TripsScreen({
         const validImages = ui.images.filter((image) => image && !image.startsWith('blob:'));
         const images = validImages.length > 0 ? validImages : resolveTripThumbnailImages(ui.destinations);
 
-        const isPurchased =
-          (typeof ui.id === 'string' && purchasedItineraryIds.has(ui.id)) ||
-          (ui.sourceDatasetId != null && !ui.isPublic);
+        const owned = ui.sourceItineraryId ? ownedPurchases[ui.sourceItineraryId] : undefined;
+        const isPurchased = !!owned || (ui.sourceDatasetId != null && !ui.isPublic);
         const isShared = !!authUser?.id && ui.userId !== authUser.id;
 
         // Subtítulo do card
         let subtitle = 'Criado por você';
         if (isPurchased) {
-          subtitle = 'Roteiro comprado';
+          subtitle = owned?.sellerName ? `Comprado de ${owned.sellerName}` : 'Roteiro comprado';
         } else if (isShared) {
           subtitle = 'Compartilhado com você';
         }
@@ -236,7 +227,7 @@ export function TripsScreen({
       });
 
     return userCards;
-  }, [userItineraries, purchasedItineraryIds, authUser?.id, memberAvatarsByItin]);
+  }, [userItineraries, ownedPurchases, authUser?.id, memberAvatarsByItin]);
 
   // Filtro e busca
   const filteredPersonalList = useMemo(() => {

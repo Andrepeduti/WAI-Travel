@@ -48,16 +48,16 @@ export function ChangePasswordSheet({ open, onOpenChange, email }: ChangePasswor
       setError('Não foi possível alterar a senha. Tente novamente.');
       return;
     }
-    toast.success('Senha alterada com sucesso.');
+    toast.success('Alterações salvas.');
     handleOpenChange(false);
   };
 
   return (
-    <FormSheet open={open} onOpenChange={handleOpenChange} title="Alterar senha" description="Por segurança, confirme sua senha atual.">
+    <FormSheet open={open} onOpenChange={handleOpenChange} title="Alterar senha" description="Para a sua segurança, informe sua senha atual e defina uma nova senha.">
       <div className="space-y-4">
-        <FormField label="Senha atual" type="password" value={form.current} onChange={setField('current')} autoComplete="current-password" />
-        <FormField label="Nova senha" type="password" value={form.next} onChange={setField('next')} autoComplete="new-password" />
-        <FormField label="Confirmar nova senha" type="password" value={form.confirm} onChange={setField('confirm')} autoComplete="new-password" />
+        <FormField required label="Senha atual" type="password" value={form.current} onChange={setField('current')} autoComplete="current-password" />
+        <FormField required label="Nova senha" type="password" value={form.next} onChange={setField('next')} autoComplete="new-password" />
+        <FormField required label="Confirmar nova senha" type="password" value={form.confirm} onChange={setField('confirm')} autoComplete="new-password" />
         {error && (
           <p className="text-destructive" style={{ fontSize: 'var(--text-xs)' }}>{error}</p>
         )}
@@ -65,10 +65,10 @@ export function ChangePasswordSheet({ open, onOpenChange, email }: ChangePasswor
           type="button"
           onClick={handleSave}
           disabled={!canSave}
-          className="btn-primary w-full disabled:opacity-50"
+          className="btn-primary w-full disabled:!opacity-100 disabled:!bg-[#E4E4E4] disabled:!text-[#9A9A9A] disabled:cursor-not-allowed"
           style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-semibold)' }}
         >
-          {saving ? 'Salvando...' : 'Alterar senha'}
+          {saving ? 'Salvando...' : 'Salvar'}
         </button>
       </div>
     </FormSheet>

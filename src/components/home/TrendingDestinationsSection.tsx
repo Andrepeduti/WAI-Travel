@@ -13,15 +13,17 @@ export function TrendingDestinationsSection({ destinations, loading, onDestinati
   if (!loading && destinations.length === 0) return null;
 
   return (
-    <section className="bg-[#141530] rounded-l-[16px] overflow-hidden">
-      <div className="flex items-center gap-3 p-4 overflow-x-auto scrollbar-hide">
-        <div className="w-[135px] flex-shrink-0 flex flex-col gap-2 justify-center">
-          <img src={waiMascot} alt="" width={58} height={86} className="w-[58px] h-[86px]" />
-          <div className="flex flex-col gap-2 text-white">
-            <h2 className="text-[22px] font-semibold leading-tight w-[109px]">Destinos em alta</h2>
-            <p className="text-[12px] font-medium">Os lugares que todo mundo quer conhecer</p>
-          </div>
+    <section className="relative bg-[#141530] rounded-l-[16px] overflow-hidden">
+      {/* Fixo fora do scroller (evita tremida do sticky): os cards deslizam por baixo dele. */}
+      <div className="absolute inset-y-0 left-0 z-10 bg-[#141530] pl-4 pr-3 w-[163px] flex flex-col gap-2 justify-center pointer-events-none">
+        <img src={waiMascot} alt="" width={58} height={86} className="w-[58px] h-[86px]" />
+        <div className="flex flex-col gap-2 text-white">
+          <h2 className="text-[22px] font-semibold leading-tight w-[109px]">Destinos em alta</h2>
+          <p className="text-[12px] font-medium">Os lugares que todo mundo quer conhecer</p>
         </div>
+      </div>
+
+      <div className="flex items-center gap-3 py-4 pl-[163px] pr-4 overflow-x-auto scrollbar-hide">
 
         {loading
           ? Array.from({ length: 2 }).map((_, i) => (

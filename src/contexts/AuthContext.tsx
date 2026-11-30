@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode, useCallback,
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { clearNavStackPersistence } from '@/hooks/useNavStack';
+import { clearPendingReferralCode, getPendingReferralCode } from '@/lib/referral';
 
 interface AuthContextValue {
   session: Session | null;
@@ -102,6 +103,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     fetchOnboardingStatus(session.user.id);
+
+    // Veio por um link de indicação (/i/<codigo>)? Registra uma vez; o banco ignora contas antigas.
+    const pendingReferral = getPendingReferralCode();
+    if (pendingReferral) {
+      (supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }> })
+        .rpc('register_referral', { p_code: pendingReferral })
+        .then(({ error }) => {
+          if (error) console.error('[Auth] register_referral failed', error);
+          else clearPendingReferralCode();
+        });
+    }
   }, [session?.user?.id, fetchOnboardingStatus]);
 
   const signOut = async () => {

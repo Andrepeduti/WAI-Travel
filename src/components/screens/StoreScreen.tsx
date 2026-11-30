@@ -109,7 +109,10 @@ export function StoreScreen({
         (ui) =>
           ui.userId === authUser?.id &&
           !ui.deletedAt &&
-          (ui.isPersonal === false || !!listingsByItinerary[ui.id]),
+          // Listing inativo = removido da loja: roteiros pessoais somem da lista;
+          // os criados na aba loja continuam como rascunho.
+          (ui.isPersonal === false ||
+            (!!listingsByItinerary[ui.id] && listingsByItinerary[ui.id].status !== 'inactive')),
       )
       .map((ui) => {
         const validImages = ui.images.filter((image) => image && !image.startsWith('blob:'));
@@ -117,9 +120,10 @@ export function StoreScreen({
         const listing = listingsByItinerary[ui.id];
 
         let status: 'Ativo' | 'Rascunho' | 'Pausado' = 'Ativo';
-        if (ui.status === 'suspended' || ui.isPaused || (listing && listing.status !== 'active')) {
+        const unpublished = listing?.status === 'inactive';
+        if (ui.status === 'suspended' || ui.isPaused || (listing && !unpublished && listing.status !== 'active')) {
           status = 'Pausado';
-        } else if (ui.status === 'draft' && !listing) {
+        } else if (ui.status === 'draft' && (!listing || unpublished)) {
           status = 'Rascunho';
         }
 

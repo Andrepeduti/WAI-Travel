@@ -11,7 +11,7 @@ interface BackButtonProps {
 
 /**
  * Standard back button used across the entire app.
- * - White circle (40px) with subtle shadow
+ * - Bare 40px tap target (no background, border or shadow)
  * - Bold-feeling chevron_left icon
  * - Active scale + opacity feedback
  *
@@ -29,7 +29,7 @@ export function BackButton({ onClick, className, ariaLabel = 'Voltar' }: BackBut
       onClick={onClick}
       aria-label={ariaLabel}
       className={cn(
-        'w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-sm active:scale-95 active:opacity-80 transition-all flex-shrink-0',
+        'w-10 h-10 rounded-full flex items-center justify-center active:scale-95 active:opacity-80 transition-all flex-shrink-0',
         className,
       )}
     >

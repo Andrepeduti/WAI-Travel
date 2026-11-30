@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { toast } from 'sonner';
 import { BackButton } from '@/components/ui/BackButton';
-import { useCart } from '@/contexts/CartContext';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getUserPurchases, type PurchasedItineraryView } from '@/lib/purchasesApi';
+import { PURCHASES_CHANGED_EVENT, getUserPurchases, type PurchasedItineraryView } from '@/lib/purchasesApi';
 import { submitItineraryReview } from '@/lib/marketplaceApi';
 import { Loader2 } from 'lucide-react';
 
@@ -18,74 +17,84 @@ interface PurchasesScreenProps {
   onBack: () => void;
   onNavigateToItinerary?: (id: number | string) => void;
   onResumeCheckout?: (id: number | string) => void;
+  onExplore?: () => void;
 }
 
-const SUGGESTION_CHIPS = ['Roteiro detalhado', 'Boas dicas', 'Fácil de seguir', 'Bom custo-benefício'];
-
-export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckout }: PurchasesScreenProps) {
+export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckout, onExplore }: PurchasesScreenProps) {
   const queryClient = useQueryClient();
   const { data: purchases = [], isLoading } = useQuery({
     queryKey: ['user-purchases'],
     queryFn: getUserPurchases,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
-  const { items: cartItems, removeFromCart } = useCart();
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'unpaid'>('all');
+  // Compra concluída em outra tela: atualiza o histórico.
+  useEffect(() => {
+    const handler = () => queryClient.invalidateQueries({ queryKey: ['user-purchases'] });
+    window.addEventListener(PURCHASES_CHANGED_EVENT, handler);
+    return () => window.removeEventListener(PURCHASES_CHANGED_EVENT, handler);
+  }, [queryClient]);
+
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [tempRating, setTempRating] = useState(0);
   const [tempReview, setTempReview] = useState('');
-  const [selectedChips, setSelectedChips] = useState<string[]>([]);
   const [receiptId, setReceiptId] = useState<string | null>(null);
 
   const openReview = (item: PurchasedItineraryView, initialRating?: number) => {
     setReviewingId(item.id);
     setTempRating(initialRating ?? item.rating ?? 0);
     setTempReview(item.review || '');
-    setSelectedChips([]);
-  };
-
-  const toggleChip = (chip: string) => {
-    setSelectedChips(prev =>
-      prev.includes(chip) ? prev.filter(c => c !== chip) : [...prev, chip]
-    );
   };
 
   const reviewMutation = useMutation({
     mutationFn: async ({ itineraryId, rating, comment }: { itineraryId: string, rating: number, comment: string }) => {
       return await submitItineraryReview(itineraryId, rating, comment);
     },
-    onSuccess: (success) => {
+    onSuccess: async (success, vars) => {
       if (success) {
         toast.success('Avaliação enviada com sucesso!');
+        // Grava a nota no cache ANTES de fechar o sheet: o card já aparece avaliado, sem esperar refetch.
+        await queryClient.cancelQueries({ queryKey: ['user-purchases'] });
+        queryClient.setQueryData<PurchasedItineraryView[]>(['user-purchases'], (old) =>
+          (old ?? []).map((p) =>
+            p.itineraryId === vars.itineraryId ? { ...p, rating: vars.rating, review: vars.comment } : p,
+          ),
+        );
         queryClient.invalidateQueries({ queryKey: ['user-purchases'] });
+        // A avaliação aparece na seção "Avaliações" do roteiro e entra na média.
+        queryClient.invalidateQueries({ queryKey: ['itinerary-reviews', vars.itineraryId] });
+        queryClient.invalidateQueries({ queryKey: ['marketplace-itinerary'] });
       } else {
         toast.error('Erro ao enviar avaliação.');
       }
       setReviewingId(null);
       setTempRating(0);
       setTempReview('');
-      setSelectedChips([]);
     }
   });
 
+  // Nota 3 ou menor: o comentário é obrigatório (ajuda o criador a melhorar o roteiro).
+  const commentRequired = tempRating > 0 && tempRating <= 3;
+  const canSubmit = tempRating > 0 && (!commentRequired || tempReview.trim().length > 0);
+
   const submitReview = () => {
+    if (!canSubmit) return;
     if (reviewingId === null) return;
     const item = purchases.find(p => p.id === reviewingId);
     if (!item) return;
 
-    const chipsText = selectedChips.length > 0 ? selectedChips.join(' • ') : '';
-    const finalReview = tempReview.trim() ? tempReview : chipsText;
-    
     reviewMutation.mutate({
       itineraryId: item.itineraryId,
       rating: tempRating,
-      comment: finalReview
+      comment: tempReview.trim(),
     });
   };
 
   const formatDate = (dateStr: string) => {
     const d = new Date(dateStr);
-    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+    const month = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+    return `${String(d.getDate()).padStart(2, '0')} de ${month.charAt(0).toUpperCase()}${month.slice(1)}. ${d.getFullYear()}`;
   };
 
   const formatDateTime = (dateStr: string) => {
@@ -96,14 +105,7 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
 
   const receiptItem = purchases.find(p => p.id === receiptId);
   const reviewingItem = purchases.find(p => p.id === reviewingId);
-  const pendingCount = purchases.filter(p => p.status === 'paid' && p.rating === null).length;
-  const unpaidCount = purchases.filter(p => p.status === 'pending_payment').length;
-  const visiblePurchases =
-    activeTab === 'all'
-      ? purchases
-      : activeTab === 'pending'
-        ? purchases.filter(p => p.status === 'paid' && p.rating === null)
-        : purchases.filter(p => p.status === 'pending_payment');
+  const visiblePurchases = purchases;
 
   const [cancelId, setCancelId] = useState<string | null>(null);
   const cancelItem = purchases.find(p => p.id === cancelId);
@@ -117,184 +119,126 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
   };
 
   return (
-    <div className="min-h-[100dvh] bg-background pb-8">
+    <div className="min-h-[100dvh] pb-8" style={{ background: '#F3F3F3' }}>
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 pb-3" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
+      <div className="flex items-center gap-4 px-4 pb-6" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
         <BackButton onClick={onBack} />
-        <h1 className="text-foreground" style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-weight-bold)' }}>
-          Minhas Compras
+        <h1 style={{ fontSize: 20, fontWeight: 700, color: '#171F2C' }}>
+          Histórico de compras
         </h1>
-      </div>
-
-      {/* Tabs */}
-      <div className="px-5 mt-1">
-        <div className="flex items-center gap-6 border-b" style={{ borderColor: 'hsl(var(--divider))' }}>
-          <button
-            onClick={() => setActiveTab('all')}
-            className="relative pb-2.5 pt-1"
-            style={{
-              fontSize: 'var(--text-sm)',
-              fontWeight: 'var(--font-weight-semibold)',
-              color: activeTab === 'all' ? '#141530' : 'hsl(var(--muted-foreground))',
-            }}
-          >
-            Todos
-            {activeTab === 'all' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full" style={{ background: '#141530' }} />
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab('pending')}
-            className="relative pb-2.5 pt-1 flex items-center gap-1.5"
-            style={{
-              fontSize: 'var(--text-sm)',
-              fontWeight: 'var(--font-weight-semibold)',
-              color: activeTab === 'pending' ? '#141530' : 'hsl(var(--muted-foreground))',
-            }}
-          >
-            Para avaliar
-            {pendingCount > 0 && (
-              <span
-                className="inline-flex items-center justify-center rounded-full px-1.5"
-                style={{
-                  background: '#F5A524',
-                  color: '#fff',
-                  fontSize: '10px',
-                  fontWeight: 'var(--font-weight-bold)',
-                  minWidth: '18px',
-                  height: '18px',
-                }}
-              >
-                {pendingCount}
-              </span>
-            )}
-            {activeTab === 'pending' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full" style={{ background: '#141530' }} />
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab('unpaid')}
-            className="relative pb-2.5 pt-1 flex items-center gap-1.5"
-            style={{
-              fontSize: 'var(--text-sm)',
-              fontWeight: 'var(--font-weight-semibold)',
-              color: activeTab === 'unpaid' ? '#141530' : 'hsl(var(--muted-foreground))',
-            }}
-          >
-            A pagar
-            {unpaidCount > 0 && (
-              <span
-                className="inline-flex items-center justify-center rounded-full px-1.5"
-                style={{
-                  background: '#F5A524',
-                  color: '#fff',
-                  fontSize: '10px',
-                  fontWeight: 'var(--font-weight-bold)',
-                  minWidth: '18px',
-                  height: '18px',
-                }}
-              >
-                {unpaidCount}
-              </span>
-            )}
-            {activeTab === 'unpaid' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full" style={{ background: '#141530' }} />
-            )}
-          </button>
-        </div>
       </div>
 
       {/* Purchases List */}
       {(
 
-      <div className="px-5 space-y-4 mt-4">
-        {visiblePurchases.length === 0 && (
-          <div className="flex flex-col items-center justify-center text-center py-16">
-            <div className="w-14 h-14 rounded-full flex items-center justify-center mb-3" style={{ background: 'hsl(var(--muted))' }}>
-              <Icon
-                name={activeTab === 'unpaid' ? 'credit_card' : activeTab === 'pending' ? 'star' : 'shopping_bag'}
-                size={24}
-                className="text-muted-foreground"
-              />
+        <div className="px-4 space-y-4">
+          {isLoading && (
+            <div className="flex items-center justify-center pt-40" role="status" aria-label="Carregando compras">
+              <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" />
             </div>
-            <p className="text-foreground" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
-              {activeTab === 'unpaid' ? 'Nenhum pagamento pendente' : activeTab === 'pending' ? 'Tudo avaliado!' : 'Nenhuma compra ainda'}
-            </p>
-            <p className="text-muted-foreground mt-1" style={{ fontSize: 'var(--text-xs)' }}>
-              {activeTab === 'unpaid'
-                ? 'Você não tem roteiros aguardando pagamento.'
-                : activeTab === 'pending'
-                  ? 'Você não tem roteiros pendentes de avaliação.'
-                  : 'Suas compras vão aparecer aqui.'}
-            </p>
-          </div>
-        )}
+          )}
 
-        {visiblePurchases.map(item => (
-          <div key={item.id} className="card-base overflow-hidden">
-            {/* Product header */}
-            <div className="flex gap-3 p-3">
-              <button
-                onClick={() => onNavigateToItinerary?.(item.id)}
-                className="flex-shrink-0"
-              >
-                <img src={item.image} alt={item.title} className="w-20 h-20 rounded-xl object-cover" />
-              </button>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-start justify-between gap-2">
-                  <button
-                    onClick={() => onNavigateToItinerary?.(item.id)}
-                    className="text-left flex-1 min-w-0"
-                  >
-                    <h3 className="text-foreground line-clamp-2" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
-                      {item.title}
-                    </h3>
-                  </button>
-                  {item.status !== 'pending_payment' && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          className="flex items-center justify-center w-10 h-10 rounded-full active:scale-95 transition-transform"
-                          style={{ color: '#1A1C40' }}
-                        >
-                          <Icon name="more_vert" size={18} />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="min-w-[160px]">
-                        <DropdownMenuItem
-                          onClick={() => {
-                            onNavigateToItinerary?.(item.id);
-                            toast.success('Roteiro resgatado para suas viagens');
-                          }}
-                        >
-                          <Icon name="refresh" size={16} className="mr-2" />
-                          Resgatar roteiro
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setReceiptId(item.id)}>
-                          <Icon name="receipt" size={16} className="mr-2" />
-                          Ver recibo
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 mt-1">
-                  <img src={item.authorImage} alt={item.author} className="w-4 h-4 rounded-full object-cover" />
-                  <span className="text-muted-foreground" style={{ fontSize: 'var(--text-xs)' }}>{item.author}</span>
-                </div>
-                <div className="flex items-center justify-between mt-1.5">
-                  <span className="text-foreground" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)' }}>
-                    R$ {item.price.toFixed(2).replace('.', ',')}
-                  </span>
-                  <span className="text-muted-foreground" style={{ fontSize: 'var(--text-xs)' }}>
-                    {formatDate(item.purchaseDate)}
-                  </span>
+          {!isLoading && visiblePurchases.length === 0 && (
+            <div className="flex flex-col items-center justify-center text-center pt-32">
+              <div className="w-14 h-14 rounded-full flex items-center justify-center mb-4" style={{ background: 'hsl(var(--muted))' }}>
+                <Icon name="shopping_bag" size={24} className="text-foreground" />
+              </div>
+              <p className="text-foreground" style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-bold)' }}>
+                Você ainda não fez nenhuma compra
+              </p>
+              <p className="text-muted-foreground mt-1.5 max-w-[240px]" style={{ fontSize: 'var(--text-xs)' }}>
+                Seu histórico de compras aparecerá aqui quando você adquirir um roteiro.
+              </p>
+              {onExplore && (
+                <button
+                  onClick={onExplore}
+                  className="mt-5 rounded-full border px-5 py-2.5 active:scale-95 transition-transform"
+                  style={{ borderColor: '#141530', color: '#141530', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)' }}
+                >
+                  Explorar roteiros
+                </button>
+              )}
+            </div>
+          )}
+
+          {visiblePurchases.map(item => (
+            <div
+              key={item.id}
+              className="flex flex-col gap-4 rounded-2xl bg-white p-4"
+              style={{ boxShadow: '0px 6px 8px rgba(0,0,0,0.03)' }}
+            >
+              {/* Product header */}
+              <div className="flex items-center gap-4" style={{ minHeight: 105 }}>
+                <button
+                  onClick={() => onNavigateToItinerary?.(item.itineraryId)}
+                  className="relative flex-shrink-0 overflow-hidden rounded-xl"
+                  style={{ width: 88, height: 105 }}
+                >
+                  <img src={item.image} alt={item.title} className="h-full w-full object-cover" />
+                  <span className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.2)' }} />
+                </button>
+                <div className="flex min-w-0 flex-1 flex-col gap-3">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-start gap-2">
+                      <button
+                        onClick={() => onNavigateToItinerary?.(item.itineraryId)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <h3 className="line-clamp-2" style={{ fontSize: 16, fontWeight: 600, color: '#080B43', lineHeight: 'normal' }}>
+                          {item.title}
+                        </h3>
+                      </button>
+                      {item.status !== 'pending_payment' && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              className="-m-2 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full active:scale-95 transition-transform"
+                              style={{ color: '#141530' }}
+                              aria-label="Mais opções"
+                            >
+                              <Icon name="more_horiz" size={16} />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-[160px]">
+                            <DropdownMenuItem
+                              onClick={() => {
+                                onNavigateToItinerary?.(item.itineraryId);
+                                toast.success('Roteiro resgatado para suas viagens');
+                              }}
+                            >
+                              <Icon name="refresh" size={16} className="mr-2" />
+                              Resgatar roteiro
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setReceiptId(item.id)}>
+                              <Icon name="receipt" size={16} className="mr-2" />
+                              Ver recibo
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {item.authorImage ? (
+                        <img src={item.authorImage} alt={item.author} className="h-5 w-5 flex-shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span className="h-5 w-5 flex-shrink-0 rounded-full bg-muted" />
+                      )}
+                      <span className="truncate" style={{ fontSize: 12, fontWeight: 500, color: '#141530' }}>
+                        {item.authorUsername || item.author}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3" style={{ fontSize: 14, fontWeight: 500, color: '#646464' }}>
+                    <span>R$ {item.price.toFixed(2).replace('.', ',')}</span>
+                    <span className="self-stretch" style={{ width: 1, background: '#E8E8E8' }} />
+                    <span>{formatDate(item.purchaseDate)}</span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Action area */}
-            <div className="px-3 pb-3 pt-2.5 border-t" style={{ borderColor: 'hsl(var(--divider))' }}>
+              <div className="h-px w-full" style={{ background: '#E8E8E8' }} />
+
+              {/* Action area */}
               {item.status === 'pending_payment' ? (
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex flex-col">
@@ -317,7 +261,7 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
                       <Icon name="delete" size={18} style={{ color: '#DA501F' }} />
                     </button>
                     <button
-                      onClick={() => onResumeCheckout?.(item.id)}
+                      onClick={() => onResumeCheckout?.(item.itineraryId)}
                       className="rounded-full px-4 py-2"
                       style={{ background: '#9DCC36', color: '#141530', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)' }}
                     >
@@ -325,59 +269,49 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
                     </button>
                   </div>
                 </div>
-              ) : item.rating === null ? (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-muted-foreground" style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-medium)' }}>
-                    Avaliação rápida
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map(star => (
-                      <button
-                        key={star}
-                        onClick={() => openReview(item, star)}
-                        className="p-1 -m-1"
-                        aria-label={`${star} estrelas`}
-                      >
-                        <Icon
-                          name="star"
-                          size={22}
-                          style={{ color: 'hsl(var(--muted-foreground) / 0.3)' }}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
               ) : (
-                <div>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-0.5">
-                      {[1, 2, 3, 4, 5].map(star => (
-                        <Icon
-                          key={star}
-                          name="star"
-                          size={16}
-                          style={{ color: star <= item.rating! ? 'hsl(var(--sun-normal))' : 'hsl(var(--muted-foreground) / 0.3)' }}
-                        />
-                      ))}
-                    </div>
-                    <button
-                      onClick={() => openReview(item)}
-                      style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: '#141530' }}
-                    >
-                      Editar avaliação
-                    </button>
-                  </div>
-                  {item.review && (
-                    <p className="text-muted-foreground line-clamp-2 mt-2" style={{ fontSize: 'var(--text-xs)' }}>
-                      "{item.review}"
+                <div className="flex flex-col gap-3">
+                  {item.rating !== null ? (
+                    <p className="flex items-center gap-2" style={{ fontSize: 16, fontWeight: 600, color: '#141530' }}>
+                      <Icon name="check_circle" size={20} filled style={{ color: '#9DCC36' }} />
+                      Obrigado por avaliar!
                     </p>
+                  ) : (
+                    <p style={{ fontSize: 16, fontWeight: 600, color: '#141530' }}>Como foi sua experiência?</p>
                   )}
+                  <div className="flex items-center gap-2">
+                    {[1, 2, 3, 4, 5].map(star => {
+                      // Com o sheet aberto, o card espelha a nota em edição; ao fechar volta à nota salva.
+                      const shown = reviewingId === item.id ? tempRating : (item.rating ?? 0);
+                      const starIcon = (
+                        <Icon
+                          name="star"
+                          size={32}
+                          filled={star <= shown}
+                          style={{ color: star <= shown ? 'hsl(var(--sun-normal))' : '#D9D9D9' }}
+                        />
+                      );
+                      // Já avaliado: estrela estática (sem botão, sem animação de toque).
+                      if (item.rating !== null) {
+                        return <span key={star} className="p-0.5 -m-0.5 select-none">{starIcon}</span>;
+                      }
+                      return (
+                        <button
+                          key={star}
+                          onClick={() => openReview(item, star)}
+                          className="p-0.5 -m-0.5 active:scale-90 transition-transform"
+                          aria-label={`${star} ${star === 1 ? 'estrela' : 'estrelas'}`}
+                        >
+                          {starIcon}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
       )}
 
       {/* Receipt Bottom Sheet */}
@@ -464,81 +398,69 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
       {reviewingId !== null && reviewingItem && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
           <div className="absolute inset-0 bg-black/40" onClick={() => setReviewingId(null)} />
-          <div className="relative w-full w-full bg-background rounded-t-3xl p-5 pb-8 animate-in slide-in-from-bottom">
-            <div className="w-10 h-1 rounded-full bg-muted-foreground/30 mx-auto mb-4" />
-
-            {/* Itinerary header */}
-            <div className="flex items-center gap-3 mb-4">
-              <img src={reviewingItem.image} alt={reviewingItem.title} className="w-12 h-12 rounded-xl object-cover" />
-              <div className="min-w-0">
-                <h3 className="text-foreground line-clamp-1" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)' }}>
-                  {reviewingItem.title}
-                </h3>
-                <p className="text-muted-foreground" style={{ fontSize: 'var(--text-xs)' }}>
-                  {reviewingItem.author}
-                </p>
-              </div>
-            </div>
-
-            {/* Stars */}
-            <div className="flex items-center justify-center gap-2 mb-1">
-              {[1, 2, 3, 4, 5].map(star => (
-                <button key={star} onClick={() => setTempRating(star)} className="p-1.5">
-                  <Icon
-                    name="star"
-                    size={36}
-                    style={{ color: star <= tempRating ? 'hsl(var(--sun-normal))' : 'hsl(var(--muted-foreground) / 0.25)' }}
-                  />
+          <div className="relative w-full bg-white rounded-t-3xl animate-in slide-in-from-bottom">
+            <div className="px-5 pt-5 pb-5">
+              <div className="flex justify-end">
+                <button onClick={() => setReviewingId(null)} className="p-1 -m-1" aria-label="Fechar">
+                  <Icon name="close" size={22} style={{ color: '#141530' }} />
                 </button>
-              ))}
-            </div>
-            <p className="text-center text-muted-foreground mb-4" style={{ fontSize: 'var(--text-xs)' }}>
-              {tempRating === 0 ? 'Toque para avaliar' :
-               tempRating === 5 ? 'Excelente!' :
-               tempRating === 4 ? 'Muito bom' :
-               tempRating === 3 ? 'Bom' :
-               tempRating === 2 ? 'Regular' : 'Ruim'}
-            </p>
+              </div>
 
-            {/* Suggestion chips */}
-            <div className="flex flex-wrap gap-2 mb-3">
-              {SUGGESTION_CHIPS.map(chip => {
-                const active = selectedChips.includes(chip);
-                return (
-                  <button
-                    key={chip}
-                    onClick={() => toggleChip(chip)}
-                    className="rounded-full px-3 py-1.5 transition-colors"
-                    style={{
-                      background: active ? '#141530' : 'hsl(var(--muted))',
-                      color: active ? '#fff' : 'hsl(var(--foreground))',
-                      fontSize: 'var(--text-xs)',
-                      fontWeight: 'var(--font-weight-medium)',
-                    }}
-                  >
-                    {chip}
+              <h3 className="mt-2" style={{ fontSize: 24, fontWeight: 700, color: '#141530' }}>
+                Como foi sua experiência?
+              </h3>
+              <p className="mt-2" style={{ fontSize: 14, color: '#646464' }}>
+                Sua avaliação ajuda a melhorar a qualidade dos roteiros para todos os viajantes.
+              </p>
+
+              {/* Stars */}
+              <div className="mt-5 flex items-center gap-2">
+                {[1, 2, 3, 4, 5].map(star => (
+                  <button key={star} onClick={() => setTempRating(star)} className="p-0.5" aria-label={`${star} estrelas`}>
+                    <Icon
+                      name="star"
+                      size={40}
+                      filled={star <= tempRating}
+                      style={{ color: star <= tempRating ? 'hsl(var(--sun-normal))' : '#D9D9D9' }}
+                    />
                   </button>
-                );
-              })}
+                ))}
+              </div>
+
+              {/* Comment */}
+              <div className="mt-5 rounded-2xl p-4" style={{ background: '#F4F4F4' }}>
+                <label htmlFor="review-comment" className="block" style={{ fontSize: 12, color: '#646464' }}>
+                  {commentRequired ? (
+                    <>O que podemos melhorar? <span style={{ color: '#DA501F' }}>*</span></>
+                  ) : (
+                    'Comentário (opcional)'
+                  )}
+                </label>
+                <textarea
+                  id="review-comment"
+                  value={tempReview}
+                  maxLength={500}
+                  onChange={(e) => setTempReview(e.target.value)}
+                  placeholder={commentRequired ? 'Conte pra gente o que não funcionou como esperado.' : 'Conte pra gente como foi sua experiência com o roteiro.'}
+                  className="mt-1 w-full resize-none bg-transparent outline-none placeholder:text-muted-foreground"
+                  style={{ fontSize: 16, color: '#141530', minHeight: 120 }}
+                />
+              </div>
+              <p className="mt-2" style={{ fontSize: 12, color: '#646464' }}>{tempReview.length}/500</p>
             </div>
 
-            {/* Comment */}
-            <textarea
-              value={tempReview}
-              onChange={(e) => setTempReview(e.target.value)}
-              placeholder="Conte mais sobre sua experiência..."
-              className="w-full rounded-xl border border-divider bg-field p-3 text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors resize-none"
-              style={{ fontSize: 'var(--text-sm)', minHeight: '90px' }}
-            />
-
-            <button
-              onClick={submitReview}
-              disabled={tempRating === 0}
-              className="btn-primary w-full mt-4 disabled:opacity-50"
-              style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', padding: '12px' }}
-            >
-              Enviar avaliação
-            </button>
+            <div className="border-t px-5 pt-4" style={{ borderColor: '#E8E8E8', paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+              <button
+                onClick={submitReview}
+                disabled={!canSubmit || reviewMutation.isPending}
+                className="w-full rounded-2xl py-4 disabled:cursor-not-allowed active:scale-[0.98] transition-transform"
+                style={!canSubmit || reviewMutation.isPending
+                  ? { background: '#E5E7EB', color: '#9CA3AF', fontSize: 16, fontWeight: 700 }
+                  : { background: '#9DCC36', color: '#141530', fontSize: 16, fontWeight: 700 }}
+              >
+                {reviewMutation.isPending ? 'Enviando...' : 'Enviar avaliação'}
+              </button>
+            </div>
           </div>
         </div>
       )}

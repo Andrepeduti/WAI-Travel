@@ -34,6 +34,8 @@ export interface UserItinerary {
   participants: string[];
   places: number;
   sourceDatasetId?: number | null;
+  /** Roteiro da loja que originou esta cópia (compra). */
+  sourceItineraryId?: string | null;
   isPersonal?: boolean;
   isPublic: boolean;
   priceCents?: number | null;
@@ -109,6 +111,7 @@ function rowToItinerary(row: any, myRole?: 'owner' | 'editor' | 'viewer'): UserI
     participants: [],
     places: row.places_count ?? 0,
     sourceDatasetId: row.source_dataset_id ?? null,
+    sourceItineraryId: row.source_itinerary_id ?? null,
     isPersonal: row.is_personal ?? true,
     isPublic: row.is_public ?? false,
     priceCents: row.price_cents ?? null,
@@ -410,6 +413,31 @@ export async function updateStoreListing(itineraryId: string, patch: {
     return;
   }
   emitItinerariesChanged('update', itineraryId);
+}
+
+/**
+ * Remove o roteiro da loja: inativa o listing e volta o roteiro para rascunho.
+ * Retorna false (e loga) se alguma das escritas falhar.
+ */
+export async function unpublishItinerary(itineraryId: string): Promise<boolean> {
+  const { error: listingErr } = await supabase
+    .from('itinerary_store_listing')
+    .update({ status: 'inactive', updated_at: new Date().toISOString() } as never)
+    .eq('itinerary_id', itineraryId);
+  if (listingErr) {
+    console.error('[itinerariesApi] unpublishItinerary listing failed', listingErr);
+    return false;
+  }
+  const { error: itinErr } = await supabase
+    .from('itineraries')
+    .update({ status: 'draft', updated_at: new Date().toISOString() } as never)
+    .eq('id', itineraryId);
+  if (itinErr) {
+    console.error('[itinerariesApi] unpublishItinerary itinerary failed', itinErr);
+    return false;
+  }
+  emitItinerariesChanged('update', itineraryId);
+  return true;
 }
 
 export async function upsertStoreListing(itineraryId: string, data: {
