@@ -1,7 +1,13 @@
 import { Icon } from '@/components/ui/Icon';
-import { Share2, Star, CalendarDays } from 'lucide-react';
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
+import { Heart } from '@phosphor-icons/react/dist/csr/Heart';
+import { Export } from '@phosphor-icons/react/dist/csr/Export';
+import { Star, CalendarDays, Flag } from 'lucide-react';
+import { ReportSheet } from '@/components/social/ReportSheet';
+import { reportItinerary } from '@/lib/socialInteractions';
 import { MarketplaceSkeleton } from '@/components/ui/MarketplaceSkeleton';
 import { shareItinerary } from '@/lib/shareItinerary';
+import { recordItineraryEvent } from '@/lib/itineraryEvents';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { CheckoutScreen } from '@/components/screens/CheckoutScreen';
@@ -90,7 +96,7 @@ interface Review {
 export interface MarketplaceItineraryScreenProps {
   itineraryId: number | string;
   onBack: () => void;
-  onViewPurchasedItinerary?: (itineraryId: number | string, newStartDate?: Date, newEndDate?: Date) => void;
+  onViewPurchasedItinerary?: (itineraryId: number | string, newStartDate?: Date, newEndDate?: Date) => void | Promise<void>;
   onViewCreator?: (author: string, authorImage: string, authorUserId?: string, authorUsername?: string) => void;
   authorOverride?: string;
   authorImageOverride?: string;
@@ -135,7 +141,11 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
 
   // "Vistos recentemente" da Home: abrir o detalhe de um roteiro à venda (de outra pessoa).
   useEffect(() => {
-    if (user?.id && !isOwner) recordRecentlyViewed(user.id, idStr);
+    if (user?.id && !isOwner) {
+      recordRecentlyViewed(user.id, idStr);
+      // Contabiliza a visualização no dashboard do criador (o servidor ignora o dono e deduplica).
+      void recordItineraryEvent(idStr, 'view');
+    }
   }, [user?.id, idStr, isOwner]);
 
   // Já comprou este roteiro? Não pode comprar duas vezes.
@@ -149,32 +159,9 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
   const { data: marketplaceData, isLoading: isLoadingItinerary } = useQuery({
     queryKey: ['marketplace-itinerary', 'v2', idStr],
     queryFn: async () => {
-      const data = await getMarketplaceItinerary(idStr);
-      if (data) {
-        const imagePromises: Promise<void>[] = [];
-        if (data.authorAvatar) {
-          imagePromises.push(
-            fetch(data.authorAvatar)
-              .then(res => res.blob())
-              .then(blob => {
-                data.authorAvatar = URL.createObjectURL(blob);
-              })
-              .catch(console.error)
-          );
-        }
-        if (data.images?.[0]) {
-          imagePromises.push(
-            fetch(data.images[0])
-              .then(res => res.blob())
-              .then(blob => {
-                data.images[0] = URL.createObjectURL(blob);
-              })
-              .catch(console.error)
-          );
-        }
-        await Promise.all(imagePromises);
-      }
-      return data;
+      // As imagens (capa/avatar) são pré-carregadas pelo `preloadImages` abaixo,
+      // em paralelo — não baixamos de novo aqui antes de mostrar a tela.
+      return getMarketplaceItinerary(idStr);
     },
     staleTime: Infinity,
     enabled: !!idStr,
@@ -324,6 +311,17 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
   const isFavorited = itineraryData ? isFavorite(itineraryData.id) : false;
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set([1]));
   const [showAllReviews, setShowAllReviews] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [openingPurchased, setOpeningPurchased] = useState(false);
+  const handleOpenPurchased = async () => {
+    if (openingPurchased) return;
+    setOpeningPurchased(true);
+    try {
+      await onViewPurchasedItinerary?.(itineraryId);
+    } finally {
+      setOpeningPurchased(false);
+    }
+  };
   const [showAllDays, setShowAllDays] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
   const [showPurchaseSuccess, setShowPurchaseSuccess] = useState(false);
@@ -420,7 +418,8 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
       (async () => {
         const { preloadImages } = await import('@/lib/preloadImages');
         const toLoad = [itineraryData.image, itineraryData.authorImage].filter(Boolean);
-        await preloadImages(toLoad);
+        // Espera no máximo 1,2s pelas imagens: o resto da tela não deve ficar refém de uma capa lenta.
+        await Promise.race([preloadImages(toLoad), new Promise((r) => setTimeout(r, 1200))]);
         if (!cancelled) setVisualsReady(true);
       })();
     }
@@ -522,6 +521,7 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
       author: itineraryData.author,
       description: `${derivedDays.length} dias, ${itineraryData.places} locais. A partir de R$ ${itineraryData.price.toFixed(2).replace('.', ',')}`,
       datasetId: itineraryId,
+      itineraryId: idStr,
     });
   const authorHandle = itineraryData.authorUsername
     ? (itineraryData.authorUsername.startsWith('@') ? itineraryData.authorUsername : `@${itineraryData.authorUsername}`)
@@ -531,35 +531,24 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
   const priceLabel = `R$ ${itineraryData.price.toFixed(2).replace('.', ',')}`;
 
   return (
-    <div className="min-h-[100dvh] bg-white pb-28">
+    <div className={cn('min-h-[100dvh] bg-white', alreadyPurchased && !isSelf ? 'pb-44' : 'pb-28')}>
       {/* Hero */}
       <div className="relative h-[280px] rounded-b-[28px] overflow-hidden">
         <img src={itineraryData.image} alt={itineraryData.title} className="absolute inset-0 w-full h-full object-cover" />
         <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 35%, rgba(0,0,0,0.7) 100%)' }} />
 
         <div className="absolute top-0 left-0 right-0 px-4 flex items-center justify-between z-10" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
-          <BackButton onClick={onBack} className="bg-white/90 shadow-md" />
-          <div className="flex gap-2">
+          <BackButton onClick={onBack} className="bg-[#FEFEFE]" icon={<CaretLeft size={16} weight="light" color="#141530" />} />
+          <div className="flex gap-4">
             <button
-              onClick={() => toggleFavorite({
-                id: itineraryData.id,
-                title: itineraryData.title,
-                image: itineraryData.image,
-                creator: itineraryData.author,
-                creatorImage: itineraryData.authorImage,
-                days: derivedDays.length,
-                places: itineraryData.places,
-                price: itineraryData.price,
-                rating: itineraryData.rating,
-                reviews: itineraryData.reviewCount,
-              })}
+              onClick={() => toggleFavorite(itineraryData.id)}
               aria-label="Favoritar"
-              className="w-10 h-10 rounded-full bg-white/90 shadow-md flex items-center justify-center active:scale-95"
+              className="w-10 h-10 rounded-full bg-[#FEFEFE] flex items-center justify-center active:scale-95"
             >
-              <Icon name="favorite" size={20} filled={isFavorited} className={isFavorited ? 'text-florida-normal' : ''} />
+              <Heart size={16} weight={isFavorited ? 'fill' : 'light'} color={isFavorited ? '#E5484D' : '#141530'} />
             </button>
-            <button onClick={handleShare} aria-label="Compartilhar" className="w-10 h-10 rounded-full bg-white/90 shadow-md flex items-center justify-center active:scale-95">
-              <Share2 size={18} />
+            <button onClick={handleShare} aria-label="Compartilhar" className="w-10 h-10 rounded-full bg-[#FEFEFE] flex items-center justify-center active:scale-95">
+              <Export size={16} weight="light" color="#141530" />
             </button>
           </div>
         </div>
@@ -834,13 +823,49 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
             </div>
           )}
         </div>
+
+        {!isSelf && (
+          <div className="pt-7">
+            <button
+              onClick={() => setReportOpen(true)}
+              className="flex items-center gap-2 text-[14px] font-semibold text-[#1A1C40] underline underline-offset-4"
+            >
+              <Flag size={16} />
+              Denunciar este roteiro
+            </button>
+          </div>
+        )}
       </div>
+
+      <ReportSheet
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        targetType="itinerary"
+        targetName={itineraryData?.title}
+        onSubmit={async ({ reasonLabel, details }) => {
+          await reportItinerary(idStr, reasonLabel, details);
+        }}
+      />
 
       {/* Rodapé fixo */}
       <div
         className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full bg-white border-t border-border z-30 px-5 pt-4 flex items-center gap-5"
         style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
       >
+        {alreadyPurchased && !isSelf ? (
+          <div className="flex flex-col items-center gap-3 w-full">
+            <span className="text-[15px] text-muted-foreground">Você já adquiriu este roteiro</span>
+            <button
+              onClick={handleOpenPurchased}
+              disabled={openingPurchased}
+              className="w-full h-[56px] rounded-[20px] font-bold text-[18px] active:scale-[0.98] transition-transform flex items-center justify-center gap-2 disabled:opacity-90"
+              style={{ background: '#9DCC36', color: '#141530' }}
+            >
+              {openingPurchased ? <Loader2 size={22} className="animate-spin" /> : 'Acessar roteiro'}
+            </button>
+          </div>
+        ) : (
+        <>
         <div className="flex flex-col shrink-0">
           <span className="text-[22px] font-bold leading-tight text-[#141530]">{priceLabel}</span>
           <span className="text-[13px] text-muted-foreground">Valor sem taxas</span>
@@ -864,6 +889,8 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
         >
           {isSelf ? 'Seu roteiro' : alreadyPurchased ? 'Já comprado' : 'Comprar'}
         </button>
+        </>
+        )}
       </div>
     </div>
   );

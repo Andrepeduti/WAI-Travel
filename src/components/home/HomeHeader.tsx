@@ -9,13 +9,15 @@ interface HomeHeaderProps {
   loading: boolean;
   hasUnreadNotifications: boolean;
   onNotificationsClick?: () => void;
+  /** Abre "Roteiros salvos". */
+  onFavoritesClick?: () => void;
   /** Chamado ao confirmar a busca (Enter ou toque numa busca recente). */
   onSearchSubmit?: (query: string) => void;
 }
 
 const iconButtonClass = 'w-12 h-12 rounded-full bg-white flex items-center justify-center active:scale-95 transition-transform';
 
-export function HomeHeader({ firstName, loading, hasUnreadNotifications, onNotificationsClick, onSearchSubmit }: HomeHeaderProps) {
+export function HomeHeader({ firstName, loading, hasUnreadNotifications, onNotificationsClick, onFavoritesClick, onSearchSubmit }: HomeHeaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -43,8 +45,7 @@ export function HomeHeader({ firstName, loading, hasUnreadNotifications, onNotif
           <h1 className="text-[24px] font-semibold text-[#141530]">Olá, {firstName}!</h1>
         )}
         <div className="flex items-center gap-4">
-          {/* Favoritos: sem ação até a tela de Favoritos existir */}
-          <button type="button" className={iconButtonClass} aria-label="Favoritos">
+          <button type="button" onClick={onFavoritesClick} className={iconButtonClass} aria-label="Favoritos">
             <Icon name="favorite" size={24} className="text-[#141530]" />
           </button>
           <button type="button" onClick={onNotificationsClick} className={iconButtonClass} aria-label="Notificações">

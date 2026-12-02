@@ -37,6 +37,7 @@ const SalesSummaryScreen = lazy(() => import('@/components/screens/SalesSummaryS
 const SearchScreen = lazy(() => import('@/components/screens/SearchScreen').then(m => ({ default: m.SearchScreen })));
 const DestinationItinerariesScreen = lazy(() => import('@/components/screens/DestinationItinerariesScreen').then(m => ({ default: m.DestinationItinerariesScreen })));
 const ChatScreen = lazy(() => import('@/components/screens/ChatScreen').then(m => ({ default: m.ChatScreen })));
+const SavedItinerariesScreen = lazy(() => import('@/components/screens/SavedItinerariesScreen').then(m => ({ default: m.SavedItinerariesScreen })));
 const NotificationsScreen = lazy(() => import('@/components/screens/NotificationsScreen').then(m => ({ default: m.NotificationsScreen })));
 const CreateItinerarySheet = lazy(() => import('@/components/travel/CreateItinerarySheet').then(m => ({ default: m.CreateItinerarySheet })));
 const PlanLimitReachedSheet = lazy(() => import('@/components/travel/PlanLimitReachedSheet').then(m => ({ default: m.PlanLimitReachedSheet })));
@@ -294,6 +295,7 @@ const Index = () => {
     setShowChat(true);
   }, []);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showSavedItineraries, setShowSavedItineraries] = useState(false);
   const [showAIAssistant, setShowAIAssistant] = useState(false);
   const [showAIHistory, setShowAIHistory] = useState(false);
   const [showTripReminders, setShowTripReminders] = useState(false);
@@ -332,6 +334,7 @@ const Index = () => {
       showSearch ? 'search' : '',
       showChat ? 'chat' : '',
       showNotifications ? 'notif' : '',
+      showSavedItineraries ? 'saved' : '',
       showAIAssistant ? 'ai' : '',
       showAIHistory ? 'aih' : '',
       showTripReminders ? 'trip-reminders' : '',
@@ -345,7 +348,7 @@ const Index = () => {
   }, [
     activeTab, profileSubScreen, selectedCreator, selectedFriend, selectedItinerary,
     activeUserItineraryId, activeUserItineraryRole, creatorDashboardItinerary,
-    selectedExperienceId, destinationList, showSearch, showChat, showNotifications,
+    selectedExperienceId, destinationList, showSearch, showChat, showNotifications, showSavedItineraries,
     showAIAssistant, showAIHistory, showTripReminders, showPromoDetail,
     showSimilarTravelers, newItineraryData, itineraryList, creatorEditingItinerary,
     activeUserItineraryReadOnlyMode,
@@ -376,6 +379,7 @@ const Index = () => {
     searchInitialQuery,
     showChat,
     showNotifications,
+    showSavedItineraries,
     showAIAssistant,
     showAIHistory,
     showTripReminders,
@@ -419,6 +423,7 @@ const Index = () => {
     setSearchInitialQuery(snap.searchInitialQuery);
     setShowChat(snap.showChat);
     setShowNotifications(snap.showNotifications);
+    setShowSavedItineraries(snap.showSavedItineraries);
     setShowAIAssistant(snap.showAIAssistant);
     setShowAIHistory(snap.showAIHistory);
     setShowTripReminders(snap.showTripReminders);
@@ -1197,11 +1202,10 @@ const Index = () => {
                 }
                 // Roteiro vindo do banco (sem dataset estático): abre a cópia do comprador
                 // criada no checkout, aplicando as datas escolhidas.
-                void (async () => {
+                return (async () => {
                   try {
-                    const { listMyItineraries } = await import('@/lib/itinerariesApi');
-                    const mine = await listMyItineraries();
-                    const copy = mine.find((it) => it.sourceItineraryId === String(id));
+                    const { getBuyerCopy } = await import('@/lib/itinerariesApi');
+                    const copy = await getBuyerCopy(String(id));
                     if (!copy) {
                       toast.error('Não foi possível abrir o roteiro. Ele está em Minhas viagens.');
                       return;
@@ -1460,6 +1464,23 @@ const Index = () => {
               setShowPromoDetail(false);
             }
           })} />
+        </div>
+      </div>
+    );
+  }
+
+  // Show saved (favorited) itineraries screen
+  if (showSavedItineraries) {
+    return (
+      <div className="min-h-screen bg-background w-full">
+        <div className="w-full bg-background min-h-screen overflow-x-clip">
+          <SavedItinerariesScreen
+            onBack={wrapBack(() => setShowSavedItineraries(false))}
+            onItineraryClick={(row) => {
+              setShowSavedItineraries(false);
+              openListedItinerary(row);
+            }}
+          />
         </div>
       </div>
     );
@@ -1779,6 +1800,7 @@ const Index = () => {
           onSearchSubmit={(query) => handleSearchOpen(undefined, query)}
           onCategoryClick={(tagId) => handleSearchOpen({ tripTypes: [tagId] })}
           onNotificationsClick={() => setShowNotifications(true)}
+          onFavoritesClick={() => setShowSavedItineraries(true)}
           onDestinationClick={(d) => setDestinationList({ country: d.country, continent: d.continent, image: d.image })}
           onTravelerClick={(traveler) => openFriendProfile({ ...traveler, location: traveler.city })}
           onSeeAllTravelers={() => setShowSimilarTravelers(true)}

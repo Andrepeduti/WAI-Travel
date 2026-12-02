@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import { recordItineraryEvent } from '@/lib/itineraryEvents';
 
 interface ShareItineraryOptions {
   title: string;
@@ -10,6 +11,8 @@ interface ShareItineraryOptions {
   url?: string;
   /** Marketplace dataset id — used to build a deep link `/r/:datasetId` that abre direto no roteiro. */
   datasetId?: number | string;
+  /** uuid do roteiro: quando informado, o compartilhamento é contabilizado no dashboard do criador. */
+  itineraryId?: string;
 }
 
 /**
@@ -25,6 +28,7 @@ export async function shareItinerary({
   description,
   url,
   datasetId,
+  itineraryId,
 }: ShareItineraryOptions): Promise<boolean> {
   const safeTitle = title?.trim() || 'Meu roteiro';
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -52,6 +56,7 @@ export async function shareItinerary({
         throw new Error('share-data-unsupported');
       }
       await navigator.share(shareData);
+      if (itineraryId) void recordItineraryEvent(itineraryId, 'share');
       return true;
     } catch (err: any) {
       // User cancelled — silently exit
@@ -63,6 +68,7 @@ export async function shareItinerary({
   // Fallback: copy link
   try {
     await navigator.clipboard.writeText(shareUrl);
+    if (itineraryId) void recordItineraryEvent(itineraryId, 'share');
     toast.success('Link copiado!', {
       description: 'Cole onde quiser para compartilhar o roteiro.',
     });

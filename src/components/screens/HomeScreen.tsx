@@ -28,6 +28,7 @@ interface HomeScreenProps {
   onSearchSubmit?: (query: string) => void;
   onCategoryClick?: (tagId: string) => void;
   onNotificationsClick?: () => void;
+  onFavoritesClick?: () => void;
   onDestinationClick?: (destination: TrendingDestination) => void;
   onTravelerClick?: (traveler: SimilarTraveler) => void;
   onSeeAllTravelers?: () => void;
@@ -55,6 +56,7 @@ export function HomeScreen({
   onSearchSubmit,
   onCategoryClick,
   onNotificationsClick,
+  onFavoritesClick,
   onDestinationClick,
   onTravelerClick,
   onSeeAllTravelers,
@@ -114,6 +116,7 @@ export function HomeScreen({
         loading={currentUserLoading}
         hasUnreadNotifications={unreadCount > 0}
         onNotificationsClick={onNotificationsClick}
+        onFavoritesClick={onFavoritesClick}
         onSearchSubmit={onSearchSubmit}
       />
 

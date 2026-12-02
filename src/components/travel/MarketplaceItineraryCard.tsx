@@ -1,9 +1,13 @@
 import { Icon } from '@/components/ui/Icon';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { cn } from '@/lib/utils';
+import { useFavorites } from '@/contexts/FavoritesContext';
+import { isItineraryUuid } from '@/lib/favoritesApi';
 import type { ItineraryBadge } from '@/lib/itineraryBadge';
 
 export interface MarketplaceItineraryCardData {
+  /** UUID do roteiro no banco: habilita o coração de favoritar. */
+  itineraryId?: string | number;
   title: string;
   image: string;
   rating: number;
@@ -30,16 +34,26 @@ const formatDecimal = (value: number, digits: number) => value.toFixed(digits).r
 
 /**
  * Card de roteiro à venda (Home "Roteiros para você", listagens do marketplace).
- * O coração é só visual até a tela de Favoritos existir.
+ * O coração salva/remove o roteiro nos favoritos do usuário (banco).
  */
 export function MarketplaceItineraryCard({ itinerary, onClick, className }: MarketplaceItineraryCardProps) {
   const badge = itinerary.badge ? BADGE_STYLES[itinerary.badge] : null;
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const favoritable = isItineraryUuid(itinerary.itineraryId);
+  const favorited = favoritable && isFavorite(itinerary.itineraryId);
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      className={cn('relative w-[305px] flex flex-col text-left active:scale-[0.99] transition-transform', className)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick?.();
+        }
+      }}
+      className={cn('relative w-[305px] flex flex-col text-left cursor-pointer active:scale-[0.99] transition-transform', className)}
     >
       <div className="relative w-full h-[135px] rounded-t-[8px] overflow-hidden bg-muted">
         <img src={itinerary.image} alt={itinerary.title} className="w-full h-full object-cover" />
@@ -51,12 +65,20 @@ export function MarketplaceItineraryCard({ itinerary, onClick, className }: Mark
         </span>
       )}
 
-      <span
-        aria-hidden
-        className="absolute right-[17px] top-[10px] w-[33px] h-[33px] rounded-full bg-[#FEFEFE] flex items-center justify-center shadow-[0_3.3px_16.5px_rgba(0,0,0,0.1)]"
-      >
-        <Icon name="favorite" size={20} className="text-[#141530]" />
-      </span>
+      {favoritable && (
+        <button
+          type="button"
+          aria-label={favorited ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+          aria-pressed={favorited}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleFavorite(String(itinerary.itineraryId));
+          }}
+          className="absolute right-[17px] top-[10px] w-[33px] h-[33px] rounded-full bg-[#FEFEFE] flex items-center justify-center shadow-[0_3.3px_16.5px_rgba(0,0,0,0.1)] active:scale-90 transition-transform"
+        >
+          <Icon name="favorite" size={20} filled={favorited} className={favorited ? 'text-[#D00004]' : 'text-[#141530]'} />
+        </button>
+      )}
 
       <div className="w-full bg-white rounded-b-[16px] p-4 flex flex-col gap-4">
         <div className="flex flex-col gap-2">
@@ -95,6 +117,6 @@ export function MarketplaceItineraryCard({ itinerary, onClick, className }: Mark
           )}
         </div>
       </div>
-    </button>
+    </div>
   );
 }

@@ -109,6 +109,21 @@ export const reportProfile = async (
   if (error) throw error;
 };
 
+export const reportItinerary = async (
+  itineraryId: string,
+  reason = 'Roteiro denunciado',
+  details = '',
+) => {
+  const currentUserId = await getAuthUserId();
+  if (!currentUserId) throw new Error('Faça login para denunciar');
+
+  const { error } = await db.from('itinerary_reports').upsert(
+    { reporter_id: currentUserId, itinerary_id: itineraryId, reason, details, status: 'pending' },
+    { onConflict: 'reporter_id,itinerary_id,status', ignoreDuplicates: true },
+  );
+  if (error) throw error;
+};
+
 export interface FollowListEntry {
   userId: string;
   name: string;

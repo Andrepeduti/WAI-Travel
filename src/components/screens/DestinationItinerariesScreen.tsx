@@ -246,7 +246,7 @@ export function DestinationItinerariesScreen({
                 <MarketplaceItineraryCard
                   key={item.id}
                   className="w-full"
-                  itinerary={item}
+                  itinerary={{ ...item, itineraryId: item.id }}
                   onClick={() => onItineraryClick(item.id, item)}
                 />
               ))}

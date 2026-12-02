@@ -13,8 +13,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { resolveTripThumbnailImages } from '@/lib/coverImageResolver';
 import { updateItinerary, updateStoreListing, duplicateItinerary, unpublishItinerary } from '@/lib/itinerariesApi';
 import { shareItinerary } from '@/lib/shareItinerary';
+import { getItineraryFavoriteStats, type FavoriteStats } from '@/lib/favoritesApi';
+import { getItineraryEngagementStats, type EngagementStats } from '@/lib/itineraryEvents';
 import type { UserItinerary } from '@/lib/itinerariesApi';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { ItinerarySalesDetailScreen } from '@/components/screens/ItinerarySalesDetailScreen';
+import { KpiCard } from '@/components/screens/sales/KpiCard';
 import { DeleteConfirmSheet } from '@/components/travel/DeleteConfirmSheet';
 import { UnpublishConfirmSheet } from '@/components/travel/UnpublishConfirmSheet';
 import { useNavigate } from 'react-router-dom';
@@ -69,6 +73,7 @@ export function CreatorItineraryDashboardScreen({
   const [buyers, setBuyers] = useState<Record<string, BuyerProfile>>({});
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [timeRange, setTimeRange] = useState<number>(30);
   const [showOptionsSheet, setShowOptionsSheet] = useState(false);
   const [showDuplicateSheet, setShowDuplicateSheet] = useState(false);
@@ -88,6 +93,8 @@ export function CreatorItineraryDashboardScreen({
         .from('itinerary_sales')
         .select('id, buyer_id, gross_cents, fee_cents, net_cents, created_at')
         .eq('itinerary_id', itinerary.id)
+        // Só vendas pagas: pedidos pending/expired/failed/refunded não são receita.
+        .eq('status', 'completed')
         .order('created_at', { ascending: false });
       if (cancelled) return;
       if (error || !data) {
@@ -136,6 +143,61 @@ export function CreatorItineraryDashboardScreen({
       window.removeEventListener('itinerary-sales:changed', handleLocal);
     };
   }, [itinerary.id]);
+
+  // Favoritados: contagem real (tabela `favorites`) na janela escolhida vs. a janela anterior.
+  const [favStats, setFavStats] = useState<FavoriteStats>({ current: 0, previous: 0, total: 0 });
+  useEffect(() => {
+    let cancelled = false;
+    getItineraryFavoriteStats(String(itinerary.id), timeRange).then((stats) => {
+      if (!cancelled) setFavStats(stats);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [itinerary.id, timeRange]);
+
+  const trendLabel = (current: number, previous: number) => {
+    if (previous === 0) return current > 0 ? '+100%' : '+0%';
+    const pct = Math.round(((current - previous) / previous) * 100);
+    return `${pct >= 0 ? '+' : ''}${pct}%`;
+  };
+
+  // Visualizações e compartilhamentos (tabela `itinerary_events`).
+  const [engagement, setEngagement] = useState<EngagementStats>({
+    viewsCurrent: 0,
+    viewsPrevious: 0,
+    sharesCurrent: 0,
+    sharesPrevious: 0,
+  });
+  useEffect(() => {
+    let cancelled = false;
+    getItineraryEngagementStats(String(itinerary.id), timeRange).then((stats) => {
+      if (!cancelled) setEngagement(stats);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [itinerary.id, timeRange]);
+
+  const favTrend = useMemo(
+    () => trendLabel(favStats.current, favStats.previous),
+    [favStats],
+  );
+
+  // Janela anterior (mesma duração, imediatamente antes da atual) para as tendências.
+  const previousTotals = useMemo(() => {
+    const start = startOfDay(subDays(new Date(), timeRange - 1));
+    const prevStart = subDays(start, timeRange);
+    const prev = sales.filter(s => {
+      const d = new Date(s.created_at);
+      return d >= prevStart && d < start;
+    });
+    return {
+      count: prev.length,
+      gross: prev.reduce((s, r) => s + (r.gross_cents ?? 0), 0),
+      net: prev.reduce((s, r) => s + (r.net_cents ?? 0), 0),
+    };
+  }, [sales, timeRange]);
 
   const filteredSales = useMemo(() => {
     if (timeRange === 1) {
@@ -288,6 +350,12 @@ export function CreatorItineraryDashboardScreen({
     });
   };
 
+  if (showDetails) {
+    return (
+      <ItinerarySalesDetailScreen onBack={() => setShowDetails(false)} />
+    );
+  }
+
   return (
     <div className="min-h-[100dvh] bg-[#F6F6F6]">
       {/* Imagem de Capa e Header Overlay */}
@@ -399,10 +467,19 @@ export function CreatorItineraryDashboardScreen({
           {/* KPIs e Desempenho */}
           <div className="flex flex-col gap-4 px-4">
           <div className="flex flex-col gap-4">
-            <h2 className="font-['Urbanist'] font-semibold text-[18px] leading-[22px] text-[#171F2C]">
-              Desempenho do roteiro
-            </h2>
-            
+            <div className="flex items-center justify-between">
+              <h2 className="font-['Urbanist'] font-semibold text-[18px] leading-[22px] text-[#171F2C]">
+                Desempenho do roteiro
+              </h2>
+              <button
+                onClick={() => setShowDetails(true)}
+                className="flex items-center gap-1 font-['Urbanist'] font-semibold text-[14px] leading-[17px] text-[#141530] active:opacity-70"
+              >
+                Acessar mais
+                <Icon name="chevron_right" size={20} className="text-[#141530]" />
+              </button>
+            </div>
+
             {/* Time Filter Select */}
             <div className="relative">
               <select
@@ -426,42 +503,42 @@ export function CreatorItineraryDashboardScreen({
               icon="payments"
               label="Receita bruta"
               value={formatBRL(totals.gross)}
-              trend="+0%"
+              trend={trendLabel(totals.gross, previousTotals.gross)}
               trendDays={timeRange}
             />
             <KpiCard
               icon="account_balance_wallet"
               label="Receita líquida"
               value={formatBRL(totals.net)}
-              trend="+0%"
+              trend={trendLabel(totals.net, previousTotals.net)}
               trendDays={timeRange}
             />
             <KpiCard
               icon="shopping_bag"
               label="Roteiros vendidos"
               value={totals.count.toLocaleString('pt-BR')}
-              trend="+0%"
+              trend={trendLabel(totals.count, previousTotals.count)}
               trendDays={timeRange}
             />
             <KpiCard
               icon="favorite"
               label="Favoritados"
-              value="0" // Mocked
-              trend="+0%"
+              value={favStats.current.toLocaleString('pt-BR')}
+              trend={favTrend}
               trendDays={timeRange}
             />
             <KpiCard
               icon="share"
               label="Compartilhamentos"
-              value="0" // Mocked
-              trend="+0%"
+              value={engagement.sharesCurrent.toLocaleString('pt-BR')}
+              trend={trendLabel(engagement.sharesCurrent, engagement.sharesPrevious)}
               trendDays={timeRange}
             />
             <KpiCard
               icon="visibility"
               label="Visualização"
-              value="0" // Mocked
-              trend="+0%"
+              value={engagement.viewsCurrent.toLocaleString('pt-BR')}
+              trend={trendLabel(engagement.viewsCurrent, engagement.viewsPrevious)}
               trendDays={timeRange}
             />
           </div>
@@ -491,7 +568,12 @@ export function CreatorItineraryDashboardScreen({
                     axisLine={false}
                     tickLine={false}
                     width={30}
-                    tickFormatter={(val) => val > 0 ? (val / 1000 >= 1 ? `${val / 1000}k` : val) : '0'}
+                    // `revenue` está em centavos: converte para reais antes de abreviar.
+                    tickFormatter={(cents) => {
+                      const reais = cents / 100;
+                      if (reais <= 0) return '0';
+                      return reais >= 1000 ? `${Math.round(reais / 100) / 10}k` : String(Math.round(reais));
+                    }}
                   />
                   <Tooltip
                     cursor={{ fill: 'rgba(121, 135, 255, 0.12)' }}
@@ -839,47 +921,6 @@ export function CreatorItineraryDashboardScreen({
           }}
         />
       )}
-    </div>
-  );
-}
-
-function KpiCard({
-  icon,
-  label,
-  value,
-  trend,
-  trendDays
-}: {
-  icon: string;
-  label: string;
-  value: string;
-  trend?: string;
-  trendDays?: number;
-}) {
-  return (
-    <div className="bg-transparent border border-[#B6B6B6] rounded-[16px] p-4 flex flex-col justify-between h-[129px]">
-      <div className="flex flex-col gap-2">
-        <div className="w-[17px] h-[17px] flex items-center justify-center text-[#141530]">
-          <Icon name={icon} size={17} />
-        </div>
-        <p className="font-['Urbanist'] font-medium text-[14px] leading-[17px] text-[#141530]">
-          {label}
-        </p>
-      </div>
-      
-      <div className="flex flex-col gap-2">
-        <span className="font-['Urbanist'] font-semibold text-[16px] leading-[19px] text-[#141530]">
-          {value}
-        </span>
-        <div className="flex items-center gap-1">
-          <span className="font-['Urbanist'] font-semibold text-[12px] leading-[14px] text-[#389222]">
-            {trend}
-          </span>
-          <span className="font-['Urbanist'] font-medium text-[12px] leading-[14px] text-[#7F7F7F]">
-            vs {trendDays === 1 ? 'hoje' : `${trendDays} dias`}
-          </span>
-        </div>
-      </div>
     </div>
   );
 }

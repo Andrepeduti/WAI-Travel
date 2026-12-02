@@ -100,7 +100,7 @@ export interface UpdateItineraryInput {
   mainTag?: string;
 }
 
-function rowToItinerary(row: any, myRole?: 'owner' | 'editor' | 'viewer'): UserItinerary {
+export function rowToItinerary(row: any, myRole?: 'owner' | 'editor' | 'viewer'): UserItinerary {
   return {
     id: row.id,
     title: row.title ?? '',
@@ -136,6 +136,23 @@ function toIsoDate(value?: string | null): string | null {
   if (!value) return null;
   // Postgres DATE columns expect YYYY-MM-DD
   return value.slice(0, 10);
+}
+
+/** Cópia do comprador de um roteiro da loja (1 consulta, sem carregar a lista toda). */
+export async function getBuyerCopy(sourceItineraryId: string): Promise<UserItinerary | null> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const userId = sessionData.session?.user?.id;
+  if (!userId) return null;
+  const { data, error } = await supabase
+    .from('itineraries')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('source_itinerary_id', sourceItineraryId)
+    .is('deleted_at', null)
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return rowToItinerary(data, 'owner');
 }
 
 export async function listMyItineraries(providedUserId?: string): Promise<UserItinerary[]> {

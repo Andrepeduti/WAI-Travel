@@ -1,6 +1,5 @@
 import { Icon } from '@/components/ui/Icon';
 import { useState, useCallback } from 'react';
-import { useFavorites } from '@/contexts/FavoritesContext';
 import { BackButton } from '@/components/ui/BackButton';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -112,8 +111,8 @@ interface ItineraryDetailScreenProps {
 }
 
 export function ItineraryDetailScreen({ itineraryId, onBack, onOpenChat }: ItineraryDetailScreenProps) {
-  const { toggleFavorite, isFavorite } = useFavorites();
-  const isFavorited = isFavorite(itineraryData.id);
+  // Tela mock (dados fixos, sem uso no app): o favorito aqui é só visual.
+  const [isFavorited, setIsFavorited] = useState(false);
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set([1]));
   const [savedPlaces, setSavedPlaces] = useState<Set<number>>(new Set());
   const [showAllReviews, setShowAllReviews] = useState(false);
@@ -174,18 +173,7 @@ export function ItineraryDetailScreen({ itineraryId, onBack, onOpenChat }: Itine
               <Icon name="share" size={20} />
             </button>
             <button 
-              onClick={() => toggleFavorite({
-                id: itineraryData.id,
-                title: itineraryData.title,
-                image: itineraryData.image,
-                creator: itineraryData.author,
-                creatorImage: itineraryData.authorImage,
-                days: mockDays.length,
-                places: itineraryData.places,
-                price: itineraryData.price,
-                rating: itineraryData.rating,
-                reviews: itineraryData.reviewCount,
-              })}
+              onClick={() => setIsFavorited((v) => !v)}
               className="btn-icon bg-white shadow-md"
             >
               <Icon 

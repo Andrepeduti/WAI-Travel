@@ -34,17 +34,7 @@ export function ItineraryListScreen({ title, items, onBack, onItineraryClick, on
 
   const toggleSave = (item: ItineraryListItem, e: React.MouseEvent) => {
     e.stopPropagation();
-    toggleFavorite({
-      id: item.id,
-      title: item.title,
-      image: item.image,
-      rating: item.rating,
-      places: item.places,
-      days: item.days,
-      author: item.author,
-      authorImage: item.authorImage,
-      price: item.price,
-    } as any);
+    if (item.itineraryUuid) toggleFavorite(item.itineraryUuid);
   };
 
   return (
@@ -85,18 +75,30 @@ export function ItineraryListScreen({ title, items, onBack, onItineraryClick, on
                     <span className="text-[11px] font-semibold text-foreground">{item.category}</span>
                   </div>
                 )}
-                <button
-                  onClick={(e) => toggleSave(item, e)}
-                  className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white flex items-center justify-center shadow-sm"
-                >
-                  <Icon
-                    name="favorite"
-                    size={18}
-                    filled={isFavorite(item.id)}
-                    className={isFavorite(item.id) ? 'text-florida' : ''}
-                    style={!isFavorite(item.id) ? { color: '#1E293B' } : undefined}
-                  />
-                </button>
+                {item.itineraryUuid && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Favoritar"
+                    onClick={(e) => toggleSave(item, e)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        toggleFavorite(item.itineraryUuid!);
+                      }
+                    }}
+                    className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white flex items-center justify-center shadow-sm"
+                  >
+                    <Icon
+                      name="favorite"
+                      size={18}
+                      filled={isFavorite(item.itineraryUuid)}
+                      className={isFavorite(item.itineraryUuid) ? 'text-[#D00004]' : ''}
+                      style={!isFavorite(item.itineraryUuid) ? { color: '#1E293B' } : undefined}
+                    />
+                  </span>
+                )}
               </div>
               <div className="px-4 pt-1 pb-4 flex flex-col gap-2">
                 <h3 className="font-bold text-[15px] text-foreground leading-tight">{item.title}</h3>

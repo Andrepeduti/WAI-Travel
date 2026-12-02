@@ -351,6 +351,7 @@ export function SearchScreen({ initialFilters, initialQuery = '', onClose, onIti
   });
 
   const toCardData = (item: SearchItinerary) => ({
+    itineraryId: item.id,
     title: item.title,
     description: item.descriptionRaw,
     image: item.image,

@@ -1,158 +1,92 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  listFavorites,
   addFavorite as apiAddFavorite,
+  isItineraryUuid,
+  listFavoriteIds,
   removeFavorite as apiRemoveFavorite,
-  type FavoriteRecord,
 } from '@/lib/favoritesApi';
 
-export interface FavoriteItinerary {
-  id: number;
-  title: string;
-  image: string;
-  creator: string;
-  creatorImage: string;
-  days: number;
-  places: number;
-  price: number;
-  rating?: number;
-  reviews?: number;
-  addedAt: number;
-}
-
 interface FavoritesContextType {
-  favorites: FavoriteItinerary[];
-  addFavorite: (item: Omit<FavoriteItinerary, 'addedAt'>) => void;
-  removeFavorite: (itineraryId: number) => void;
-  toggleFavorite: (item: Omit<FavoriteItinerary, 'addedAt'>) => void;
-  isFavorite: (itineraryId: number) => boolean;
+  /** Salva/remove o roteiro (uuid) nos favoritos do usuário, direto no banco. */
+  toggleFavorite: (itineraryId: string) => void;
+  isFavorite: (itineraryId: string | number | null | undefined) => boolean;
   count: number;
+  /** true depois que a lista do servidor foi carregada. */
+  ready: boolean;
 }
 
-/**
- * Favoritos agora persistem no backend (tabela `favorites`). Mantemos um
- * cache em `localStorage` por usuário (`wai-travel-favorites:{userId}`)
- * apenas para resposta instantânea ao abrir o app — a fonte da verdade é
- * sempre o servidor, que sobrescreve o cache assim que responde.
- */
-const cacheKeyFor = (userId: string | null) =>
-  userId ? `wai-travel-favorites:${userId}` : null;
+export const FAVORITES_LIST_QUERY_KEY = 'favorite-itineraries';
 
 const FavoritesContext = createContext<FavoritesContextType | undefined>(undefined);
 
-function readCache(key: string | null): FavoriteItinerary[] {
-  if (!key) return [];
-  try {
-    const stored = localStorage.getItem(key);
-    return stored ? JSON.parse(stored) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeCache(key: string | null, favorites: FavoriteItinerary[]) {
-  if (!key) return;
-  try {
-    localStorage.setItem(key, JSON.stringify(favorites));
-  } catch {
-    /* storage cheio: ignora */
-  }
-}
-
+/**
+ * A fonte da verdade é a tabela `favorites`. O estado local é só um espelho
+ * (ids) carregado do servidor ao logar, atualizado de forma otimista a cada
+ * toque no coração e revertido se o banco recusar.
+ */
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
-  const cacheKey = cacheKeyFor(userId);
+  const queryClient = useQueryClient();
+  const [ids, setIds] = useState<Set<string>>(() => new Set());
+  const [ready, setReady] = useState(false);
 
-  const [favorites, setFavorites] = useState<FavoriteItinerary[]>(() => readCache(cacheKey));
-  const lastSyncedUserId = useRef<string | null>(null);
-
-  // Refetch + migração one-shot sempre que o usuário muda.
   useEffect(() => {
-    if (!userId) {
-      setFavorites([]);
-      return;
-    }
-
-    // Cache local imediato pra evitar flash de empty.
-    setFavorites(readCache(cacheKey));
+    setIds(new Set());
+    setReady(false);
+    if (!userId) return;
 
     let cancelled = false;
-    (async () => {
-      try {
-        const remote = await listFavorites();
+    listFavoriteIds()
+      .then((remote) => {
         if (cancelled) return;
-        setFavorites(remote);
-        writeCache(cacheKey, remote);
-        lastSyncedUserId.current = userId;
-      } catch (err) {
-        console.error('[FavoritesContext] sync failed', err);
-      }
-    })();
-
+        setIds(new Set(remote));
+        setReady(true);
+      })
+      .catch((err) => console.error('[FavoritesContext] sync failed', err));
     return () => {
       cancelled = true;
     };
-  }, [userId, cacheKey]);
-
-  // Cache local sempre que a lista muda (resposta otimista).
-  useEffect(() => {
-    if (lastSyncedUserId.current === userId) {
-      writeCache(cacheKey, favorites);
-    }
-  }, [favorites, cacheKey, userId]);
-
-  const addFavorite = useCallback(
-    (item: Omit<FavoriteItinerary, 'addedAt'>) => {
-      setFavorites((prev) => {
-        if (prev.some((i) => i.id === item.id)) return prev;
-        return [{ ...item, addedAt: Date.now() }, ...prev];
-      });
-      // Fire-and-forget — erros logados pela API.
-      void apiAddFavorite(item);
-    },
-    [],
-  );
-
-  const removeFavorite = useCallback((itineraryId: number) => {
-    setFavorites((prev) => prev.filter((i) => i.id !== itineraryId));
-    void apiRemoveFavorite(itineraryId);
-  }, []);
-
-  const isFavorite = useCallback(
-    (itineraryId: number) => favorites.some((i) => i.id === itineraryId),
-    [favorites],
-  );
+  }, [userId]);
 
   const toggleFavorite = useCallback(
-    (item: Omit<FavoriteItinerary, 'addedAt'>) => {
-      setFavorites((prev) => {
-        if (prev.some((i) => i.id === item.id)) {
-          void apiRemoveFavorite(item.id);
-          return prev.filter((i) => i.id !== item.id);
-        }
-        void apiAddFavorite(item);
-        return [{ ...item, addedAt: Date.now() }, ...prev];
-      });
+    (itineraryId: string) => {
+      if (!userId || !isItineraryUuid(itineraryId)) return;
+
+      const wasFavorite = ids.has(itineraryId);
+      const apply = (on: boolean) =>
+        setIds((prev) => {
+          const next = new Set(prev);
+          if (on) next.add(itineraryId);
+          else next.delete(itineraryId);
+          return next;
+        });
+
+      apply(!wasFavorite);
+      (wasFavorite ? apiRemoveFavorite(itineraryId) : apiAddFavorite(itineraryId))
+        .then(() => queryClient.invalidateQueries({ queryKey: [FAVORITES_LIST_QUERY_KEY] }))
+        .catch(() => {
+          apply(wasFavorite);
+          toast.error(wasFavorite ? 'Não foi possível remover dos favoritos' : 'Não foi possível salvar nos favoritos');
+        });
     },
-    [],
+    [ids, userId, queryClient],
   );
 
-  return (
-    <FavoritesContext.Provider
-      value={{
-        favorites,
-        addFavorite,
-        removeFavorite,
-        toggleFavorite,
-        isFavorite,
-        count: favorites.length,
-      }}
-    >
-      {children}
-    </FavoritesContext.Provider>
+  const isFavorite = useCallback(
+    (itineraryId: string | number | null | undefined) => typeof itineraryId === 'string' && ids.has(itineraryId),
+    [ids],
   );
+
+  const value = useMemo(
+    () => ({ toggleFavorite, isFavorite, count: ids.size, ready }),
+    [toggleFavorite, isFavorite, ids, ready],
+  );
+
+  return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;
 }
 
 export function useFavorites() {

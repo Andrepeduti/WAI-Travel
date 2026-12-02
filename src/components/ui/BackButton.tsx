@@ -7,6 +7,8 @@ interface BackButtonProps {
   onClick: () => void;
   className?: string;
   ariaLabel?: string;
+  /** Ícone customizado (padrão: chevron_left). */
+  icon?: React.ReactNode;
 }
 
 /**
@@ -17,7 +19,7 @@ interface BackButtonProps {
  *
  * Use this in every screen header to keep navigation consistent.
  */
-export function BackButton({ onClick, className, ariaLabel = 'Voltar' }: BackButtonProps) {
+export function BackButton({ onClick, className, ariaLabel = 'Voltar', icon }: BackButtonProps) {
   const ref = useRef<HTMLButtonElement>(null);
   // O gesto de arrastar da borda esquerda executa o mesmo `onClick` da seta.
   useBackHandler(onClick, true, () => ref.current);
@@ -33,7 +35,7 @@ export function BackButton({ onClick, className, ariaLabel = 'Voltar' }: BackBut
         className,
       )}
     >
-      <Icon name="chevron_left" size={22} className="text-foreground [&>svg]:stroke-[2.5]" />
+      {icon ?? <Icon name="chevron_left" size={22} className="text-foreground [&>svg]:stroke-[2.5]" />}
     </button>
   );
 }

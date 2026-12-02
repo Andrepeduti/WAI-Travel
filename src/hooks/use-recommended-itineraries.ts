@@ -121,17 +121,17 @@ export function useRecommendedItineraries(limit = 10) {
                     // Lista base de roteiros públicos (inclui updated_at via cast any)
                     listPublicItineraries(500),
 
-                    // Contagem de salvamentos por roteiro (todos os usuários)
+                    // Contagem de salvamentos por roteiro (todos os usuários — o RLS só
+                    // deixa ler os próprios favoritos, então a contagem vem por função)
                     supabase
-                        .from('favorites')
-                        .select('itinerary_id')
-                        .then(({ data }) => data ?? []),
+                        .rpc('get_favorites_counts')
+                        .then(({ data }) => (data ?? []) as { itinerary_id: string; favorites_count: number }[]),
 
-                    // Favoritos do próprio usuário (snapshot com creator e tags)
+                    // Favoritos do próprio usuário
                     userId
                         ? supabase
                             .from('favorites')
-                            .select('itinerary_id, legacy_id')
+                            .select('itinerary_id')
                             .eq('user_id', userId)
                             .then(({ data }) => data ?? [])
                         : Promise.resolve([]),
@@ -181,8 +181,8 @@ export function useRecommendedItineraries(limit = 10) {
 
                 // Salvamentos por roteiro
                 const savesByItinerary = new Map<string, number>();
-                for (const row of favoritesCountRows as { itinerary_id: string }[]) {
-                    savesByItinerary.set(row.itinerary_id, (savesByItinerary.get(row.itinerary_id) ?? 0) + 1);
+                for (const row of favoritesCountRows as { itinerary_id: string; favorites_count: number }[]) {
+                    savesByItinerary.set(row.itinerary_id, row.favorites_count ?? 0);
                 }
                 const maxSaves = Math.max(0, ...savesByItinerary.values());
 
@@ -231,12 +231,14 @@ export function useRecommendedItineraries(limit = 10) {
                     return r && r.count > 0 ? r.sum / r.count : 0;
                 };
 
-                // Favoritos do usuário: creator names e tags
+                // Favoritos do usuário: criadores e tags dos roteiros que ele salvou
                 const favCreators = new Set<string>();
                 const favTags = new Set<string>();
-                for (const fav of userFavoritesRows as { snapshot?: { creator?: string;[k: string]: unknown } }[]) {
-                    const snap = fav.snapshot ?? {};
-                    if (snap.creator) favCreators.add(norm(snap.creator as string));
+                const favoritedIds = new Set((userFavoritesRows as { itinerary_id: string }[]).map(r => r.itinerary_id));
+                for (const itin of publicItineraries) {
+                    if (!favoritedIds.has(itin.id)) continue;
+                    if (itin.authorName) favCreators.add(norm(itin.authorName));
+                    for (const t of itin.tags ?? []) favTags.add(norm(t));
                 }
 
                 // Sinais

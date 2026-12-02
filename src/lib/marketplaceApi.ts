@@ -37,17 +37,19 @@ export async function getMarketplaceItinerary(id: string): Promise<MarketplaceIt
     return null;
   }
 
-  const { data: profile } = await supabase
-    .from('profiles_public')
-    .select('name, username, avatar_url')
-    .eq('user_id', data.user_id)
-    .maybeSingle();
-
-  const { data: listing, error: listingError } = await supabase
-    .from('itinerary_store_listing')
-    .select('listed_description, tags, seasons, price_cents, sales_count')
-    .eq('itinerary_id', id)
-    .maybeSingle();
+  // Perfil do autor e dados da loja não dependem um do outro: busca em paralelo.
+  const [{ data: profile }, { data: listing, error: listingError }] = await Promise.all([
+    supabase
+      .from('profiles_public')
+      .select('name, username, avatar_url')
+      .eq('user_id', data.user_id)
+      .maybeSingle(),
+    supabase
+      .from('itinerary_store_listing')
+      .select('listed_description, tags, seasons, price_cents, sales_count')
+      .eq('itinerary_id', id)
+      .maybeSingle(),
+  ]);
 
   if (listingError) console.error('[marketplaceApi] listing error', listingError);
 
