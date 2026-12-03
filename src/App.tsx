@@ -10,6 +10,7 @@ import { AuthProvider } from "./contexts/AuthContext";
 import { RequireOnboarding } from "./components/auth/RequireOnboarding";
 import { GuidedTourProvider } from "./components/tour/GuidedTourProvider";
 import { SwipeBackGesture } from "./components/navigation/SwipeBackGesture";
+import { AppSplash } from "./components/splash/AppSplash";
 
 const Index = lazy(() => import("./pages/Index"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -18,6 +19,7 @@ const FriendProfilePage = lazy(() => import("./pages/FriendProfilePage"));
 const FollowListPage = lazy(() => import("./pages/FollowListPage"));
 const AuthPage = lazy(() => import("./pages/AuthPage"));
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
+const TmpCreatorDonePreview = lazy(() => import("./pages/TmpCreatorDonePreview")); // TMP-PREVIEW
 const InvitePage = lazy(() => import("./pages/InvitePage"));
 const ReferralRedirectPage = lazy(() => import("./pages/ReferralRedirectPage"));
 const SharedItineraryPage =lazy(() => import("./pages/SharedItineraryPage"));
@@ -38,6 +40,7 @@ const App = () => (
           <TooltipProvider>
             <Toaster />
             <Sonner />
+            <AppSplash />
             <BrowserRouter>
               <SwipeBackGesture />
               <GuidedTourProvider>
@@ -47,6 +50,7 @@ const App = () => (
                     <Route path="/reset-password" element={<ResetPasswordPage />} />
                     <Route path="/auth" element={<Navigate to="/login" replace />} />
                     <Route path="/onboarding" element={<OnboardingPage />} />
+                    <Route path="/tmp-creator-done" element={<TmpCreatorDonePreview />} /> {/* TMP-PREVIEW */}
                     <Route path="/convite/:token" element={<InvitePage />} />
                     <Route path="/i/:code" element={<ReferralRedirectPage />} />
                     <Route path="/erro" element={<NotFound />} />

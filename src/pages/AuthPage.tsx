@@ -93,6 +93,9 @@ const AuthPage = () => {
     if (onboardingCompleted) {
       navigate(redirectPath ?? '/home', { replace: true });
     } else {
+      if (redirectPath) {
+        try { localStorage.setItem('post-onboarding-redirect', redirectPath); } catch { /* noop */ }
+      }
       navigate('/onboarding', { replace: true });
     }
   }, [session, loading, processingOAuth, onboardingCompleted, navigate, redirectPath]);

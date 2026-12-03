@@ -1,22 +1,28 @@
 import { supabase } from '@/integrations/supabase/client';
+import { TAG_CATEGORIES } from '@/data/itineraryTags';
+
+const TAG_BY_ID = new Map(TAG_CATEGORIES.flatMap((c) => c.tags).map((t) => [t.id, t]));
 
 export interface AudienceShare {
   label: string;
+  emoji?: string;
   /** 0–100 */
   percent: number;
 }
 
 export interface AudienceStats {
   buyers: number;
-  /** false quando há menos compradores que o mínimo para exibir (privacidade). */
+  /** true quando há ao menos uma venda concluída no período. */
   hasData: boolean;
   duration: AudienceShare | null; // faixa de duração mais comum
+  /** Vazio quando há poucos compradores distintos (privacidade) ou ninguém informou a data de nascimento. */
   ages: AudienceShare[];
+  agesHidden: boolean;
   seasons: AudienceShare[];
   interests: AudienceShare[]; // top 4
 }
 
-const EMPTY: AudienceStats = { buyers: 0, hasData: false, duration: null, ages: [], seasons: [], interests: [] };
+const EMPTY: AudienceStats = { buyers: 0, hasData: false, duration: null, ages: [], seasons: [], interests: [], agesHidden: false };
 
 const share = (count: number, total: number) => (total > 0 ? Math.round((count / total) * 100) : 0);
 
@@ -29,6 +35,7 @@ export async function getCreatorAudience(days: number): Promise<AudienceStats> {
   const d: any = data;
   const buyers = Number(d.buyers ?? 0);
   if (!d.duration) return { ...EMPTY, buyers };
+  const agesHidden = !d.age;
 
   const dur = d.duration;
   const durBuckets = [
@@ -57,13 +64,19 @@ export async function getCreatorAudience(days: number): Promise<AudienceStats> {
     { label: 'Primavera', percent: share(Number(d.seasons?.spring ?? 0), seasonTotal) },
     { label: 'Outono', percent: share(Number(d.seasons?.autumn ?? 0), seasonTotal) },
     { label: 'Inverno', percent: share(Number(d.seasons?.winter ?? 0), seasonTotal) },
+    { label: 'Qualquer época', percent: share(Number(d.seasons?.any ?? 0), seasonTotal) },
   ];
 
-  const intTotal = Number(d.interests_total ?? 0);
-  const interests: AudienceShare[] = Object.entries((d.interests ?? {}) as Record<string, number>)
-    .map(([label, n]) => ({ label, percent: share(Number(n), intTotal) }))
+  // Tags do anúncio (ids; anúncios antigos podem ter o rótulo). Uma venda pode ter várias tags,
+  // então os percentuais não precisam somar 100%.
+  const tagTotal = Number(d.tags_total ?? 0);
+  const interests: AudienceShare[] = Object.entries((d.tags ?? {}) as Record<string, number>)
+    .map(([id, n]) => {
+      const t = TAG_BY_ID.get(id);
+      return { label: t?.label ?? id, emoji: t?.emoji, percent: share(Number(n), tagTotal) };
+    })
     .sort((a, b) => b.percent - a.percent)
     .slice(0, 4);
 
-  return { buyers, hasData: true, duration, ages, seasons: seasonTotal > 0 ? seasons : [], interests };
+  return { buyers, hasData: true, agesHidden, duration, ages, seasons: seasonTotal > 0 ? seasons : [], interests };
 }

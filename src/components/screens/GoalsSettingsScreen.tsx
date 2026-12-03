@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { BackButton } from '@/components/ui/BackButton';
-import { GOAL_OPTIONS } from '@/components/auth/OnboardingFlow';
+import { GOAL_OPTIONS } from '@/lib/goalOptions';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { USER_GOALS_QUERY_KEY } from '@/hooks/useUserGoals';

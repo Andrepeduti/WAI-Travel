@@ -6,23 +6,6 @@ import { AudienceTabSkeleton } from '@/components/screens/sales/SalesSkeletons';
 
 const AGE_COLORS = ['#7987FF', '#F472B6', '#C084FC', '#FBBF24'];
 
-// Emojis dos interesses do onboarding (mesma lista do cadastro).
-const INTEREST_EMOJI: Record<string, string> = {
-  História: '🏛️',
-  Arte: '🎨',
-  Balada: '🎧',
-  Shopping: '🛍️',
-  Andar: '🚶',
-  Montanhas: '⛰️',
-  Escalada: '🧗',
-  Bares: '🍸',
-  Música: '🎵',
-  'Ar livre': '🌿',
-  Agitado: '🎢',
-  Praia: '🏖️',
-  Gastronomia: '🍽️',
-};
-
 interface SalesAudienceTabProps {
   periodDays: number;
 }
@@ -61,8 +44,8 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
       {!stats ? (
         <AudienceTabSkeleton />
       ) : !stats.hasData ? (
-        <Card title="Dados insuficientes">
-          <Empty text="Para proteger a privacidade dos compradores, o perfil do público aparece quando houver compradores suficientes no período." />
+        <Card title="Sem vendas no período">
+          <Empty text="Ainda não há vendas concluídas no período selecionado." />
         </Card>
       ) : (
         <>
@@ -83,7 +66,7 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
 
           <Card title="Faixa etária">
             {stats.ages.length === 0 ? (
-              <Empty text="Os compradores ainda não informaram a data de nascimento." />
+              <Empty text={stats.agesHidden ? 'Para proteger a privacidade dos compradores, a faixa etária aparece quando houver compradores suficientes no período.' : 'Os compradores ainda não informaram a data de nascimento.'} />
             ) : (
               <div className="flex items-center gap-6">
                 <div className="w-[120px] h-[120px] shrink-0">
@@ -111,7 +94,7 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
 
           <Card title="Estação preferida">
             {stats.seasons.length === 0 ? (
-              <Empty text="Os compradores ainda não definiram datas para as viagens." />
+              <Empty text="Seus roteiros vendidos não têm uma época recomendada definida." />
             ) : (
               <div className="flex flex-col gap-3">
                 {stats.seasons.map((s) => (
@@ -129,12 +112,12 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
 
           <Card title="Estilo preferido">
             {stats.interests.length === 0 ? (
-              <Empty text="Os compradores ainda não informaram interesses." />
+              <Empty text="Seus roteiros vendidos não têm tags definidas." />
             ) : (
               <div className="grid grid-cols-4 gap-2">
                 {stats.interests.map((i) => (
                   <div key={i.label} className="flex flex-col items-center gap-2">
-                    <span className="text-[24px] leading-none">{INTEREST_EMOJI[i.label] ?? '✨'}</span>
+                    <span className="text-[24px] leading-none">{i.emoji ?? '✨'}</span>
                     <span className="font-['Urbanist'] font-medium text-[12px] text-[#141530] text-center">{i.label}</span>
                     <span className="font-['Urbanist'] font-semibold text-[14px] text-[#141530]">{i.percent}%</span>
                   </div>

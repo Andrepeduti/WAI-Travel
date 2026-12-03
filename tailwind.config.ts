@@ -194,6 +194,14 @@ export default {
           "0%": { strokeDashoffset: "24" },
           "100%": { strokeDashoffset: "0" },
         },
+        shimmer: {
+          "0%": { backgroundPosition: "200% 0" },
+          "100%": { backgroundPosition: "-200% 0" },
+        },
+        "wai-scroll-down": {
+          "0%": { transform: "translate3d(0,calc(var(--wai-set-h) * -1),0)" },
+          "100%": { transform: "translate3d(0,0,0)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -201,6 +209,8 @@ export default {
         "toast-enter": "toast-enter 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards",
         "toast-exit": "toast-exit 0.35s ease-in forwards",
         "draw-check": "draw-check 0.4s ease-out forwards",
+        "wai-scroll-down": "wai-scroll-down 60s linear infinite",
+        shimmer: "shimmer 1.6s linear infinite",
       },
     },
   },

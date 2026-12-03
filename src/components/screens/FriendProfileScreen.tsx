@@ -82,6 +82,16 @@ const ONBOARDING_INTEREST_ICONS: Record<string, string> = {
   'Agitado': 'celebration',
   'Praia': 'beach_access',
   'Gastronomia': 'restaurant',
+  'Natureza': 'park',
+  'Aventura': 'explore',
+  'Museus': 'museum',
+  'Compras': 'shopping_bag',
+  'Cultural': 'auto_stories',
+  'Urbano': 'location_city',
+  'Shows': 'music_note',
+  'Esportes': 'sports_soccer',
+  'Teatros': 'theater_comedy',
+  'Vida noturna': 'nightlife',
 };
 function mapOnboardingInterests(strings: unknown): Interest[] {
   if (!Array.isArray(strings)) return [];

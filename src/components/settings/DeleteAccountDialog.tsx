@@ -42,7 +42,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: DeleteAccountDialogP
 
         <div className="flex flex-col" style={{ gap: 24, padding: '16px 16px 34px' }}>
           <div className="flex flex-col items-start" style={{ gap: 24 }}>
-            <img src="/WAI-notebook.png" alt="" style={{ width: 100, height: 120, objectFit: 'contain' }} />
+            <img src="/WAI-notebook.svg" alt="" style={{ width: 100, height: 120, objectFit: 'contain' }} />
             <div className="flex flex-col" style={{ gap: 8 }}>
               <h2 style={{ fontSize: 22, lineHeight: 'normal', fontWeight: 600, color: '#171F2C' }}>
                 Tem certeza que deseja excluir sua conta?

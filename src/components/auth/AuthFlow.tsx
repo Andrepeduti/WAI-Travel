@@ -1,532 +1,468 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { ArrowLeft, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { lovable } from '@/integrations/lovable';
 import { getRedirectUrl } from '@/lib/utils';
-import heroImage from '@/assets/auth-welcome-hero.jpg';
+import { WelcomeCarousel } from './WelcomeCarousel';
+import { AuthField } from './AuthField';
+import { EmailOtpScreen } from './EmailOtpScreen';
 
-type Mode = 'welcome' | 'login' | 'signup' | 'forgot';
+type Mode = 'welcome' | 'auth' | 'forgot' | 'verify';
+type Tab = 'login' | 'signup';
 
 interface AuthFlowProps {
   onLoginSuccess: () => void;
   onSignupSuccess: () => void;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PASSWORD_MIN = 6;
+
 export function AuthFlow({ onLoginSuccess, onSignupSuccess }: AuthFlowProps) {
   const [mode, setMode] = useState<Mode>('welcome');
+  const [tab, setTab] = useState<Tab>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  // E-mail que está aguardando confirmação por código.
+  const [verifyEmail, setVerifyEmail] = useState('');
+  const [sendCodeOnVerify, setSendCodeOnVerify] = useState(false);
+  // E-mail cujo cadastro já foi enviado: ao voltar e tocar em "Criar conta" de novo, reabrimos a
+  // tela de código sem chamar signUp outra vez (o Supabase limita um novo envio a cada 60 s).
+  const [pendingSignupEmail, setPendingSignupEmail] = useState('');
 
-  const handleGoogle = async () => {
+  const openAuth = (nextTab: Tab) => {
+    setTab(nextTab);
+    setMode('auth');
+  };
+
+  const handleOAuth = async (provider: 'google' | 'apple') => {
+    const label = provider === 'google' ? 'Google' : 'a Apple';
     try {
-      const result = await lovable.auth.signInWithOAuth('google', {
+      const result = await lovable.auth.signInWithOAuth(provider, {
         redirect_uri: `${window.location.origin}/login`,
       });
       if (result.error) {
-        console.error('Google Auth Error:', result.error);
-        toast.error(`Erro Google: ${result.error.message || 'Tente novamente.'}`);
+        console.error(`${provider} Auth Error:`, result.error);
+        toast.error(`Erro ao entrar com ${label}: ${result.error.message || 'Tente novamente.'}`);
         return;
       }
-      // If redirected, browser is leaving; otherwise tokens were set inline
-      if (!result.redirected) {
-        // Treat Google as an authenticated login and let the global onboarding
-        // gate decide based on the existing profile state.
-        onLoginSuccess();
-      }
-    } catch (e) {
-      toast.error('Erro inesperado ao entrar com Google.');
+      // Se redirecionou, o navegador está saindo; senão os tokens já foram setados.
+      // O gate global de onboarding decide o destino com base no perfil.
+      if (!result.redirected) onLoginSuccess();
+    } catch {
+      toast.error(`Erro inesperado ao entrar com ${label}.`);
     }
   };
 
-  const handleApple = async () => {
-    try {
-      const result = await lovable.auth.signInWithOAuth('apple', {
-        redirect_uri: `${window.location.origin}/login`,
-      });
-      if (result.error) {
-        console.error('Apple Auth Error:', result.error);
-        toast.error(`Erro Apple: ${result.error.message || 'Tente novamente.'}`);
-        return;
-      }
-      if (!result.redirected) {
-        onLoginSuccess();
-      }
-    } catch (e) {
-      toast.error('Erro inesperado ao entrar com a Apple.');
-    }
+  const goVerify = (targetEmail: string, sendCode: boolean) => {
+    setVerifyEmail(targetEmail);
+    if (!sendCode) setPendingSignupEmail(targetEmail);
+    setSendCodeOnVerify(sendCode);
+    setMode('verify');
   };
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-premium-navy">
-      <motion.img
-        src={heroImage}
-        alt=""
-        className="absolute inset-0 w-full h-full object-cover"
-        animate={{ scale: mode === 'welcome' ? 1 : 1.08 }}
-        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-      />
-
-      <motion.div
-        className="absolute inset-0 bg-gradient-to-b from-transparent via-premium-navy/40 to-premium-navy"
-        animate={{ opacity: mode === 'welcome' ? 0.85 : 1 }}
-        transition={{ duration: 0.5 }}
-      />
-
-      <AnimatePresence>
+    <div className="relative w-full h-full overflow-hidden bg-white">
+      <AnimatePresence mode="wait" initial={false}>
         {mode === 'welcome' && (
           <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.4 }}
-            className="absolute top-12 left-0 right-0 px-6 flex justify-center z-10"
+            key="welcome"
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="absolute inset-0"
           >
-            <span className="text-[13px] font-bold tracking-[0.3em] uppercase text-white/95">
-              WAI Travel
-            </span>
+            <WelcomeCarousel onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />
           </motion.div>
         )}
-      </AnimatePresence>
 
-      <div className="absolute inset-0 flex flex-col justify-end pointer-events-none">
-        <AnimatePresence mode="wait">
-          {mode === 'welcome' && (
-            <WelcomeCard
-              key="welcome"
-              onSignup={() => setMode('signup')}
-              onLogin={() => setMode('login')}
-              onGoogle={handleGoogle}
-              onApple={handleApple}
-            />
-          )}
-          {mode === 'login' && (
-            <LoginCard
-              key="login"
-              onSubmit={onLoginSuccess}
-              onSwitchToSignup={() => setMode('signup')}
+        {mode === 'auth' && (
+          <motion.div
+            key="auth"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="absolute inset-0"
+          >
+            <AuthScreen
+              tab={tab}
+              onTabChange={setTab}
+              email={email}
+              onEmailChange={setEmail}
+              password={password}
+              onPasswordChange={setPassword}
+              onBack={() => setMode('welcome')}
               onForgot={() => setMode('forgot')}
-              onBack={() => setMode('welcome')}
-              onGoogle={handleGoogle}
-              onApple={handleApple}
+              onLoginSuccess={onLoginSuccess}
+              onSignupSuccess={onSignupSuccess}
+              onNeedsVerification={goVerify}
+              pendingSignupEmail={pendingSignupEmail}
+              onGoogle={() => handleOAuth('google')}
+              onApple={() => handleOAuth('apple')}
             />
-          )}
-          {mode === 'forgot' && (
-            <ForgotPasswordCard
-              key="forgot"
-              onBack={() => setMode('login')}
-            />
-          )}
-          {mode === 'signup' && (
-            <SignupCard
-              key="signup"
-              onSubmit={onSignupSuccess}
-              onSwitchToLogin={() => setMode('login')}
-              onBack={() => setMode('welcome')}
-              onGoogle={handleGoogle}
-              onApple={handleApple}
-            />
-          )}
+          </motion.div>
+        )}
+
+        {mode === 'forgot' && (
+          <motion.div
+            key="forgot"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="absolute inset-0"
+          >
+            <ForgotPassword initialEmail={email} onBack={() => setMode('auth')} />
+          </motion.div>
+        )}
+
+        {mode === 'verify' && (
+          <EmailOtpScreen
+            key="verify"
+            email={verifyEmail}
+            sendOnMount={sendCodeOnVerify}
+            onBack={() => setMode('auth')}
+            onVerified={onSignupSuccess}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/* ------------------------------- SHELL ------------------------------------ */
+
+/** Topo cinza com logo + título e folha branca arredondada com o conteúdo. */
+function AuthShell({
+  title,
+  subtitle,
+  onBack,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col w-full h-full bg-[#F0F0F0]">
+      <div className="pt-[max(env(safe-area-inset-top),16px)] px-4">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Voltar"
+          className="w-10 h-10 -ml-1 rounded-full flex items-center justify-center text-[#131535] active:bg-[#131535]/5"
+        >
+          <ArrowLeft size={22} />
+        </button>
+      </div>
+
+      <div className="flex-1 min-h-0 flex flex-col justify-end px-6 pb-8">
+        <img src="/Wai.svg" alt="WAI" className="w-10 h-10" draggable={false} />
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={title}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+          >
+            <h1 className="mt-4 text-[24px] leading-[1.15] font-bold tracking-[-0.02em] text-[#131535]">
+              {title}
+            </h1>
+            <p className="mt-1.5 text-[14px] leading-snug text-[#131535]/65">{subtitle}</p>
+          </motion.div>
         </AnimatePresence>
+      </div>
+
+      <div className="bg-white rounded-t-[32px] px-5 pt-6 pb-[max(env(safe-area-inset-bottom),24px)] max-h-[72dvh] overflow-y-auto">
+        {children}
       </div>
     </div>
   );
 }
 
-/* ----------------------------- WELCOME CARD ------------------------------- */
+/* ----------------------------- LOGIN / SIGNUP ----------------------------- */
 
-function WelcomeCard({ onSignup, onLogin, onGoogle, onApple }: { onSignup: () => void; onLogin: () => void; onGoogle: () => void; onApple: () => void }) {
-  return (
-    <motion.div
-      initial={{ y: 40, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 40, opacity: 0 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="pointer-events-auto px-6 pb-10"
-    >
-      <div className="mb-8 max-w-[340px]">
-        <h1 className="font-bold text-white text-[36px] leading-[1.05] tracking-[-0.025em]">
-          Sua próxima<br />história de viagem.
-        </h1>
-        <p className="mt-3 text-[15px] text-white/75 leading-relaxed">
-          Descubra roteiros prontos de criadores pelo mundo. Monte o seu e venda para quem ama viajar.
-        </p>
-      </div>
-
-      <div className="bg-white rounded-[28px] p-5 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.4)]">
-        <button
-          onClick={onSignup}
-          className="w-full h-14 rounded-2xl bg-[#9DCC36] text-[#0A0A0A] font-bold text-[15px] tracking-[-0.01em] hover:brightness-105 transition-all active:scale-[0.99] shadow-[0_8px_22px_-8px_rgba(157,204,54,0.5)]"
-        >
-          Criar conta
-        </button>
-        <button
-          onClick={onLogin}
-          className="w-full h-14 mt-2.5 rounded-2xl bg-transparent border-[1.5px] border-[#1A1C40] text-[#1A1C40] font-bold text-[15px] tracking-[-0.01em] hover:bg-[#1A1C40]/5 transition-colors"
-        >
-          Já tenho conta
-        </button>
-
-        <div className="flex items-center gap-3 my-4">
-          <div className="flex-1 h-px bg-[#0A0A0A]/10" />
-          <span className="text-[11px] font-medium text-[#0A0A0A]/45 uppercase tracking-[0.15em]">ou</span>
-          <div className="flex-1 h-px bg-[#0A0A0A]/10" />
-        </div>
-
-        <AppleButton onClick={onApple} />
-      </div>
-
-      <p className="text-center text-[11px] text-white/55 mt-5 leading-relaxed">
-        Ao continuar, você concorda com os{' '}
-        <span className="text-white/90 font-semibold underline">Termos</span> e a{' '}
-        <span className="text-white/90 font-semibold underline">Política de Privacidade</span>.
-      </p>
-    </motion.div>
-  );
-}
-
-/* ------------------------------ LOGIN CARD -------------------------------- */
-
-function LoginCard({
-  onSubmit,
-  onSwitchToSignup,
-  onForgot,
-  onBack,
-  onGoogle,
-  onApple,
-}: {
-  onSubmit: () => void;
-  onSwitchToSignup: () => void;
-  onForgot: () => void;
+interface AuthScreenProps {
+  tab: Tab;
+  onTabChange: (tab: Tab) => void;
+  email: string;
+  onEmailChange: (v: string) => void;
+  password: string;
+  onPasswordChange: (v: string) => void;
   onBack: () => void;
+  onForgot: () => void;
+  onLoginSuccess: () => void;
+  onSignupSuccess: () => void;
+  onNeedsVerification: (email: string, sendCode: boolean) => void;
+  pendingSignupEmail: string;
   onGoogle: () => void;
   onApple: () => void;
-}) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+}
+
+function AuthScreen({
+  tab,
+  onTabChange,
+  email,
+  onEmailChange,
+  password,
+  onPasswordChange,
+  onBack,
+  onForgot,
+  onLoginSuccess,
+  onSignupSuccess,
+  onNeedsVerification,
+  pendingSignupEmail,
+  onGoogle,
+  onApple,
+}: AuthScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [touched, setTouched] = useState({ email: false, password: false });
 
-  const canSubmit = /\S+@\S+\.\S+/.test(email) && password.length >= 6 && !submitting;
+  const isLogin = tab === 'login';
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailValid = EMAIL_RE.test(normalizedEmail);
+  const passwordValid = password.length >= PASSWORD_MIN;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canSubmit) return;
-    setSubmitting(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setSubmitting(false);
-    if (error) {
-      toast.error(
-        error.message.toLowerCase().includes('invalid')
-          ? 'E-mail ou senha incorretos.'
-          : `Erro ao entrar: ${error.message}`
-      );
+  const emailError = touched.email
+    ? normalizedEmail.length === 0
+      ? 'Informe seu e-mail.'
+      : !emailValid
+        ? 'Insira um e-mail válido.'
+        : null
+    : null;
+  const passwordError = touched.password && !passwordValid
+    ? password.length === 0
+      ? 'Informe sua senha.'
+      : `A senha deve ter no mínimo ${PASSWORD_MIN} caracteres.`
+    : null;
+
+  const handleLogin = async () => {
+    const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+    if (!error) {
+      onLoginSuccess();
       return;
     }
-    onSubmit();
+    const msg = error.message.toLowerCase();
+    if (msg.includes('not confirmed') || (error as { code?: string }).code === 'email_not_confirmed') {
+      // Conta criada mas e-mail nunca confirmado: manda um novo código e abre a tela de código.
+      toast.info('Confirme seu e-mail para continuar.');
+      onNeedsVerification(normalizedEmail, true);
+      return;
+    }
+    toast.error(msg.includes('invalid') ? 'E-mail ou senha incorretos.' : `Erro ao entrar: ${error.message}`);
   };
 
-  return (
-    <motion.div
-      initial={{ y: 60, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 60, opacity: 0 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="pointer-events-auto bg-white rounded-t-[32px] px-6 pt-7 pb-10 shadow-[0_-20px_60px_-15px_rgba(0,0,0,0.4)]"
-    >
-      <div className="w-10 h-1 bg-[#0A0A0A]/15 rounded-full mx-auto mb-4" />
-      <div className="flex items-center mb-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Voltar"
-          className="w-10 h-10 rounded-full bg-[#F4F5F7] flex items-center justify-center text-[#0A0A0A]/70 hover:bg-[#0A0A0A]/10 active:scale-95 transition-all"
-        >
-          <ArrowLeft size={18} />
-        </button>
-      </div>
-
-      <h2 className="font-bold text-[#0A0A0A] text-[26px] leading-[1.1] tracking-[-0.02em]">
-        Bem-vindo de volta.
-      </h2>
-      <p className="mt-1.5 text-[14px] text-[#0A0A0A]/55">Entre para continuar planejando.</p>
-
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <Field label="E-mail" htmlFor="login-email">
-          <Input
-            id="login-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="seu@email.com"
-            className="h-13 rounded-2xl bg-[#F4F5F7] border-0 px-4 text-[#0A0A0A] text-[15px] font-medium placeholder:text-[#0A0A0A]/35 focus-visible:ring-2 focus-visible:ring-[#9DCC36] focus-visible:ring-offset-0"
-            style={{ fontSize: '16px', height: '52px' }}
-          />
-        </Field>
-
-        <Field label="Senha" htmlFor="login-password">
-          <div className="relative">
-            <Input
-              id="login-password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Sua senha"
-              className="rounded-2xl bg-[#F4F5F7] border-0 px-4 pr-12 text-[#0A0A0A] text-[15px] font-medium placeholder:text-[#0A0A0A]/35 focus-visible:ring-2 focus-visible:ring-[#9DCC36] focus-visible:ring-offset-0"
-              style={{ fontSize: '16px', height: '52px' }}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-[#0A0A0A]/55 hover:text-[#0A0A0A] hover:bg-[#0A0A0A]/5 transition-colors"
-              aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-        </Field>
-
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            onClick={() => setRemember((v) => !v)}
-            className="flex items-center gap-2 text-[13px] text-[#0A0A0A]/70 font-medium"
-          >
-            <span
-              className={cn(
-                'w-5 h-5 rounded-[6px] border-[1.5px] flex items-center justify-center transition-colors',
-                remember ? 'bg-[#9DCC36] border-[#9DCC36]' : 'bg-white border-[#0A0A0A]/20'
-              )}
-            >
-              {remember && (
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                  <path d="M2 6L5 9L10 3" stroke="#0A0A0A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
-            </span>
-            Lembrar de mim
-          </button>
-          <button type="button" onClick={onForgot} className="text-[13px] font-semibold text-[#0A0A0A] hover:underline">
-            Esqueci a senha
-          </button>
-        </div>
-
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className={cn(
-            'w-full h-14 mt-2 rounded-2xl font-bold text-[15px] tracking-[-0.01em] transition-all active:scale-[0.99] flex items-center justify-center gap-2',
-            canSubmit
-              ? 'bg-[#9DCC36] text-[#0A0A0A] hover:brightness-105 shadow-[0_8px_22px_-8px_rgba(157,204,54,0.5)]'
-              : 'bg-[#F4F5F7] text-[#0A0A0A]/35 cursor-not-allowed'
-          )}
-        >
-          {submitting && <Loader2 size={16} className="animate-spin" />}
-          Entrar
-        </button>
-      </form>
-
-      <Divider />
-      <AppleButton onClick={onApple} />
-
-      <p className="text-center text-[13px] text-[#0A0A0A]/65 mt-6">
-        Novo por aqui?{' '}
-        <button onClick={onSwitchToSignup} className="text-[#0A0A0A] font-bold hover:underline">
-          Crie sua conta
-        </button>
-      </p>
-    </motion.div>
-  );
-}
-
-/* ------------------------------ SIGNUP CARD ------------------------------- */
-
-function SignupCard({
-  onSubmit,
-  onSwitchToLogin,
-  onBack,
-  onGoogle,
-  onApple,
-}: {
-  onSubmit: () => void;
-  onSwitchToLogin: () => void;
-  onBack: () => void;
-  onGoogle: () => void;
-  onApple: () => void;
-}) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
-  const emailValid = /\S+@\S+\.\S+/.test(email);
-  const passwordValid = password.length >= 6;
-  const matches = password.length > 0 && password === confirm;
-  const canSubmit = emailValid && passwordValid && matches && !submitting;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canSubmit) return;
-    setSubmitting(true);
+  const handleSignup = async () => {
+    if (pendingSignupEmail && pendingSignupEmail === normalizedEmail) {
+      onNeedsVerification(normalizedEmail, false);
+      return;
+    }
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: normalizedEmail,
       password,
       options: { emailRedirectTo: getRedirectUrl() },
     });
-    setSubmitting(false);
     if (error) {
       const msg = error.message.toLowerCase();
       if (msg.includes('already')) {
         toast.error('Este e-mail já está cadastrado. Tente entrar.');
+        onTabChange('login');
       } else if (msg.includes('weak') || msg.includes('pwned') || msg.includes('compromised')) {
         toast.error('Essa senha não é segura. Escolha outra para continuar.');
+      } else if (/after (\d+) seconds/i.test(error.message) || (error as { status?: number }).status === 429) {
+        const secs = error.message.match(/after (\d+) seconds/i)?.[1];
+        toast.error(secs ? `Aguarde ${secs} segundos para tentar novamente.` : 'Muitas tentativas. Aguarde um instante e tente novamente.');
       } else {
         toast.error(`Erro ao criar conta: ${error.message}`);
       }
       return;
     }
-    // Se a confirmação de e-mail estiver habilitada, signUp retorna sem session.
-    // Nesse caso não devemos avançar para o onboarding (que exige sessão).
-    if (!data.session) {
-      toast.success('Enviamos um e-mail de confirmação. Confirme para continuar.');
+    // Com confirmação ligada, e-mail já cadastrado volta como usuário "falso" sem identities.
+    if (data.user && data.user.identities?.length === 0) {
+      toast.error('Este e-mail já está cadastrado. Tente entrar.');
+      onTabChange('login');
       return;
     }
-    onSubmit();
+    if (data.session) {
+      // Confirmação de e-mail desligada no projeto: já está autenticado.
+      onSignupSuccess();
+      return;
+    }
+    onNeedsVerification(normalizedEmail, false);
   };
-
-  return (
-    <motion.div
-      initial={{ y: 60, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 60, opacity: 0 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="pointer-events-auto bg-white rounded-t-[32px] px-6 pt-7 pb-10 shadow-[0_-20px_60px_-15px_rgba(0,0,0,0.4)] max-h-[88vh] overflow-y-auto"
-    >
-      <div className="w-10 h-1 bg-[#0A0A0A]/15 rounded-full mx-auto mb-4" />
-      <div className="flex items-center mb-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Voltar"
-          className="w-10 h-10 rounded-full bg-[#F4F5F7] flex items-center justify-center text-[#0A0A0A]/70 hover:bg-[#0A0A0A]/10 active:scale-95 transition-all"
-        >
-          <ArrowLeft size={18} />
-        </button>
-      </div>
-
-      <h2 className="font-bold text-[#0A0A0A] text-[26px] leading-[1.1] tracking-[-0.02em]">
-        Comece sua jornada.
-      </h2>
-      <p className="mt-1.5 text-[14px] text-[#0A0A0A]/55">Crie uma conta em segundos.</p>
-
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <Field label="E-mail" htmlFor="signup-email">
-          <Input
-            id="signup-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="seu@email.com"
-            className="rounded-2xl bg-[#F4F5F7] border-0 px-4 text-[#0A0A0A] text-[15px] font-medium placeholder:text-[#0A0A0A]/35 focus-visible:ring-2 focus-visible:ring-[#9DCC36] focus-visible:ring-offset-0"
-            style={{ fontSize: '16px', height: '52px' }}
-          />
-        </Field>
-
-        <Field label="Senha" htmlFor="signup-password">
-          <div className="relative">
-            <Input
-              id="signup-password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Mínimo de 6 caracteres"
-              className="rounded-2xl bg-[#F4F5F7] border-0 px-4 pr-12 text-[#0A0A0A] text-[15px] font-medium placeholder:text-[#0A0A0A]/35 focus-visible:ring-2 focus-visible:ring-[#9DCC36] focus-visible:ring-offset-0"
-              style={{ fontSize: '16px', height: '52px' }}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-[#0A0A0A]/55 hover:text-[#0A0A0A] hover:bg-[#0A0A0A]/5 transition-colors"
-              aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-        </Field>
-
-        <Field label="Confirmar senha" htmlFor="signup-confirm">
-          <Input
-            id="signup-confirm"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder="Repita a senha"
-            className={cn(
-              'rounded-2xl bg-[#F4F5F7] border-0 px-4 text-[#0A0A0A] text-[15px] font-medium placeholder:text-[#0A0A0A]/35 focus-visible:ring-2 focus-visible:ring-offset-0',
-              confirm.length > 0 && !matches
-                ? 'focus-visible:ring-destructive ring-1 ring-destructive/40'
-                : 'focus-visible:ring-[#9DCC36]'
-            )}
-            style={{ fontSize: '16px', height: '52px' }}
-          />
-          {confirm.length > 0 && !matches && (
-            <p className="mt-1.5 text-[12px] text-destructive font-medium">As senhas não coincidem.</p>
-          )}
-        </Field>
-
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className={cn(
-            'w-full h-14 mt-2 rounded-2xl font-bold text-[15px] tracking-[-0.01em] transition-all active:scale-[0.99] flex items-center justify-center gap-2',
-            canSubmit
-              ? 'bg-[#9DCC36] text-[#0A0A0A] hover:brightness-105 shadow-[0_8px_22px_-8px_rgba(157,204,54,0.5)]'
-              : 'bg-[#F4F5F7] text-[#0A0A0A]/35 cursor-not-allowed'
-          )}
-        >
-          {submitting && <Loader2 size={16} className="animate-spin" />}
-          Criar conta
-        </button>
-      </form>
-
-      <Divider />
-      <AppleButton onClick={onApple} />
-
-      <p className="text-center text-[13px] text-[#0A0A0A]/65 mt-6">
-        Já tem uma conta?{' '}
-        <button onClick={onSwitchToLogin} className="text-[#0A0A0A] font-bold hover:underline">
-          Entrar
-        </button>
-      </p>
-    </motion.div>
-  );
-}
-
-/* --------------------------- FORGOT PASSWORD CARD ------------------------- */
-
-function ForgotPasswordCard({ onBack }: { onBack: () => void }) {
-  const [email, setEmail] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [sent, setSent] = useState(false);
-
-  const emailValid = /\S+@\S+\.\S+/.test(email);
-  const canSubmit = emailValid && !submitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit) return;
+    setTouched({ email: true, password: true });
+    if (!emailValid || !passwordValid || submitting) return;
     setSubmitting(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    try {
+      await (isLogin ? handleLogin() : handleSignup());
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <AuthShell
+      title={isLogin ? 'Entre sua conta WAI' : 'Crie sua conta WAI'}
+      subtitle="Sua próxima viagem começa com o roteiro certo."
+      onBack={onBack}
+    >
+      {/* Tabs */}
+      <div className="relative flex h-[46px] rounded-full bg-[#F5F5F5] p-1" role="tablist">
+        {(['login', 'signup'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => onTabChange(t)}
+            className="relative flex-1 rounded-full text-[14px] font-semibold"
+          >
+            {tab === t && (
+              <motion.span
+                layoutId="auth-tab-pill"
+                className="absolute inset-0 rounded-full bg-[#131535]"
+                transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+              />
+            )}
+            <span className={cn('relative z-10 transition-colors', tab === t ? 'text-white' : 'text-[#131535]')}>
+              {t === 'login' ? 'Entrar' : 'Criar conta'}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-3">
+        <AuthField
+          label="E-mail"
+          required
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          value={email}
+          onValueChange={onEmailChange}
+          onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+          icon={<Mail size={18} />}
+          error={emailError}
+        />
+        <AuthField
+          label="Senha"
+          required
+          type={showPassword ? 'text' : 'password'}
+          autoComplete={isLogin ? 'current-password' : 'new-password'}
+          value={password}
+          onValueChange={onPasswordChange}
+          onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+          icon={<Lock size={18} />}
+          valid={passwordValid}
+          error={passwordError}
+          rightSlot={
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#131535]"
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          }
+        />
+
+        {isLogin && (
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={onForgot}
+              className="text-[13px] font-bold text-[#131535] underline underline-offset-4"
+            >
+              Esqueceu a senha?
+            </button>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className={cn(
+            'w-full h-14 rounded-full bg-[#9DCC36] text-[#0A0A0A] font-bold text-[16px] tracking-[-0.01em] transition-transform active:scale-[0.99] flex items-center justify-center gap-2',
+            isLogin ? 'mt-3' : 'mt-5',
+          )}
+        >
+          {submitting && <Loader2 size={16} className="animate-spin" />}
+          {isLogin ? 'Entre' : 'Criar conta'}
+        </button>
+      </form>
+
+      <div className="mt-6 flex items-center gap-3">
+        <div className="flex-1 h-px bg-[#131535]/12" />
+        <span className="text-[12px] text-[#131535]/60">{isLogin ? 'Ou entre com' : 'Ou crie com'}</span>
+        <div className="flex-1 h-px bg-[#131535]/12" />
+      </div>
+
+      <div className="mt-5 flex items-center justify-center gap-4">
+        <SocialCircle label="Continuar com Apple" onClick={onApple}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="#000">
+            <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.68.727-1.338 2.208-1.143 3.61 1.35.105 2.623-.624 3.43-1.598z" />
+          </svg>
+        </SocialCircle>
+        <SocialCircle label="Continuar com Google" onClick={onGoogle}>
+          <svg width="24" height="24" viewBox="0 0 18 18" fill="none">
+            <path d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4" />
+            <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853" />
+            <path d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05" />
+            <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335" />
+          </svg>
+        </SocialCircle>
+      </div>
+
+      <p className="mt-6 text-center text-[12px] leading-relaxed text-[#131535]/65">
+        Ao continuar, você concorda com a <span className="text-[#1D6FEA]">Política de Privacidade</span> e os{' '}
+        <span className="text-[#1D6FEA]">Termos de Uso</span>.
+      </p>
+    </AuthShell>
+  );
+}
+
+function SocialCircle({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="w-14 h-14 rounded-full bg-[#F5F5F5] flex items-center justify-center active:scale-95 transition-transform"
+    >
+      {children}
+    </button>
+  );
+}
+
+/* --------------------------- FORGOT PASSWORD ------------------------------ */
+
+function ForgotPassword({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const [email, setEmail] = useState(initialEmail);
+  const [touched, setTouched] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailValid = EMAIL_RE.test(normalizedEmail);
+  const emailError = touched && !emailValid ? 'Insira um e-mail válido.' : null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (!emailValid || submitting) return;
+    setSubmitting(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
       redirectTo: getRedirectUrl('reset-password'),
     });
     setSubmitting(false);
@@ -536,159 +472,61 @@ function ForgotPasswordCard({ onBack }: { onBack: () => void }) {
         toast.error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');
         return;
       }
-      // For other errors, still show the generic success message to avoid leaking
-      // whether an account exists. Log for debugging.
+      // Demais erros mostram a mesma mensagem de sucesso para não revelar se a conta existe.
       console.error('[ForgotPassword] reset error:', error);
     }
     setSent(true);
   };
 
   return (
-    <motion.div
-      initial={{ y: 60, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 60, opacity: 0 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="pointer-events-auto bg-white rounded-t-[32px] px-6 pt-7 pb-10 shadow-[0_-20px_60px_-15px_rgba(0,0,0,0.4)]"
+    <AuthShell
+      title={sent ? 'Verifique seu e-mail' : 'Esqueceu sua senha?'}
+      subtitle={
+        sent
+          ? 'Se existir uma conta com esse e-mail, enviaremos um link para criar uma nova senha.'
+          : 'Informe seu e-mail e enviaremos um link para você criar uma nova senha.'
+      }
+      onBack={onBack}
     >
-      <div className="w-10 h-1 bg-[#0A0A0A]/15 rounded-full mx-auto mb-4" />
-      <div className="flex items-center mb-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Voltar"
-          className="w-10 h-10 rounded-full bg-[#F4F5F7] flex items-center justify-center text-[#0A0A0A]/70 hover:bg-[#0A0A0A]/10 active:scale-95 transition-all"
-        >
-          <ArrowLeft size={18} />
-        </button>
-      </div>
-
       {sent ? (
-        <div className="pb-2">
-          <h2 className="font-bold text-[#0A0A0A] text-[24px] leading-[1.1] tracking-[-0.02em]">
-            Verifique seu e-mail
-          </h2>
-          <p className="mt-3 text-[14px] text-[#0A0A0A]/65 leading-relaxed">
-            Se existir uma conta vinculada a <span className="font-semibold text-[#0A0A0A]">{email}</span>, enviaremos um link para redefinição da sua senha. O link é válido por 1 hora.
-          </p>
-          <p className="mt-3 text-[13px] text-[#0A0A0A]/55 leading-relaxed">
-            Não recebeu? Verifique a caixa de spam ou tente novamente em alguns minutos.
+        <>
+          <p className="text-[13px] text-[#131535]/65 leading-relaxed">
+            Enviamos para <span className="font-semibold text-[#131535]">{normalizedEmail}</span>. O link vale por 1 hora.
+            Não recebeu? Verifique o spam ou tente de novo em alguns minutos.
           </p>
           <button
             type="button"
             onClick={onBack}
-            className="w-full mt-6 rounded-2xl bg-[#9DCC36] text-[#0A0A0A] font-bold text-[15px] active:scale-[0.99] transition-all"
-            style={{ height: 56 }}
+            className="w-full h-14 mt-6 rounded-full bg-[#9DCC36] text-[#0A0A0A] font-bold text-[16px] active:scale-[0.99] transition-transform"
           >
             Voltar para o login
           </button>
-        </div>
-      ) : (
-        <>
-          <h2 className="font-bold text-[#0A0A0A] text-[26px] leading-[1.1] tracking-[-0.02em]">
-            Esqueceu sua senha?
-          </h2>
-          <p className="mt-1.5 text-[14px] text-[#0A0A0A]/55">
-            Informe seu e-mail e enviaremos um link para você criar uma nova senha.
-          </p>
-
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            <Field label="E-mail" htmlFor="forgot-email">
-              <Input
-                id="forgot-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="seu@email.com"
-                className="rounded-2xl bg-[#F4F5F7] border-0 px-4 text-[#0A0A0A] text-[15px] font-medium placeholder:text-[#0A0A0A]/35 focus-visible:ring-2 focus-visible:ring-[#9DCC36] focus-visible:ring-offset-0"
-                style={{ fontSize: '16px', height: '52px' }}
-              />
-              {email.length > 0 && !emailValid && (
-                <p className="mt-1.5 text-[12px] text-destructive font-medium">Informe um e-mail válido.</p>
-              )}
-            </Field>
-
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              className={cn(
-                'w-full mt-2 rounded-2xl font-bold text-[15px] tracking-[-0.01em] transition-all active:scale-[0.99] flex items-center justify-center gap-2',
-                canSubmit
-                  ? 'bg-[#9DCC36] text-[#0A0A0A] hover:brightness-105 shadow-[0_8px_22px_-8px_rgba(157,204,54,0.5)]'
-                  : 'bg-[#F4F5F7] text-[#0A0A0A]/35 cursor-not-allowed'
-              )}
-              style={{ height: 56 }}
-            >
-              {submitting && <Loader2 size={16} className="animate-spin" />}
-              Enviar link de recuperação
-            </button>
-          </form>
-
-          <p className="text-center text-[13px] text-[#0A0A0A]/65 mt-6">
-            Lembrou da senha?{' '}
-            <button onClick={onBack} className="text-[#0A0A0A] font-bold hover:underline">
-              Voltar para o login
-            </button>
-          </p>
         </>
+      ) : (
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <AuthField
+            label="E-mail"
+            required
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            value={email}
+            onValueChange={setEmail}
+            onBlur={() => setTouched(true)}
+            icon={<Mail size={18} />}
+            error={emailError}
+          />
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full h-14 rounded-full bg-[#9DCC36] text-[#0A0A0A] font-bold text-[16px] active:scale-[0.99] transition-transform flex items-center justify-center gap-2"
+          >
+            {submitting && <Loader2 size={16} className="animate-spin" />}
+            Enviar link de recuperação
+          </button>
+        </form>
       )}
-    </motion.div>
-  );
-}
-
-/* --------------------------------- HELPERS -------------------------------- */
-
-
-function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-[12.5px] font-semibold text-[#0A0A0A] tracking-[-0.01em]">
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-function Divider() {
-  return (
-    <div className="flex items-center gap-3 my-6">
-      <div className="flex-1 h-px bg-[#0A0A0A]/10" />
-      <span className="text-[11px] font-medium text-[#0A0A0A]/45 uppercase tracking-[0.15em]">ou</span>
-      <div className="flex-1 h-px bg-[#0A0A0A]/10" />
-    </div>
-  );
-}
-
-function GoogleButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full h-12 rounded-2xl border border-[#0A0A0A]/12 bg-white flex items-center justify-center gap-2.5 text-[#0A0A0A] text-[14px] font-semibold hover:bg-[#0A0A0A]/[0.03] transition-colors active:scale-[0.99]"
-    >
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-        <path d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4" />
-        <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853" />
-        <path d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05" />
-        <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335" />
-      </svg>
-      Continuar com Google
-    </button>
-  );
-}
-
-function AppleButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full h-12 mt-2.5 rounded-2xl bg-[#000000] flex items-center justify-center gap-2.5 text-white text-[14px] font-semibold hover:bg-[#1a1a1a] transition-colors active:scale-[0.99]"
-    >
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="white">
-        <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.68.727-1.338 2.208-1.143 3.61 1.35.105 2.623-.624 3.43-1.598z" />
-      </svg>
-      Continuar com Apple
-    </button>
+    </AuthShell>
   );
 }

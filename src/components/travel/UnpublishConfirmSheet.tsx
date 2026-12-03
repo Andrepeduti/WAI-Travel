@@ -41,7 +41,7 @@ export function UnpublishConfirmSheet({
           {/* Image and Text Frame */}
           <div className="flex flex-col justify-center items-start gap-[24px] w-full">
             <img
-              src="/WAI-notebook.png"
+              src="/WAI-notebook.svg"
               alt="Notebook"
               className="w-[67px] h-[80px] object-contain"
             />
