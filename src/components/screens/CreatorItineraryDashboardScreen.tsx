@@ -11,7 +11,7 @@ import { EditPublishSheet } from '@/components/travel/EditPublishSheet';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { resolveTripThumbnailImages } from '@/lib/coverImageResolver';
-import { updateItinerary, updateStoreListing, duplicateItinerary, unpublishItinerary } from '@/lib/itinerariesApi';
+import { updateItinerary, updateStoreListing, duplicateItinerary, unpublishItinerary, deleteItinerary } from '@/lib/itinerariesApi';
 import { shareItinerary } from '@/lib/shareItinerary';
 import { getItineraryFavoriteStats, type FavoriteStats } from '@/lib/favoritesApi';
 import { getItineraryEngagementStats, type EngagementStats } from '@/lib/itineraryEvents';
@@ -303,6 +303,20 @@ export function CreatorItineraryDashboardScreen({
       return;
     }
     toast.success('Roteiro removido do marketplace');
+    onUnpublished?.();
+  };
+
+  const handleDelete = async () => {
+    if (onDelete) {
+      onDelete();
+      return;
+    }
+    const ok = await deleteItinerary(String(localItinerary.id));
+    if (!ok) {
+      toast.error('Não foi possível excluir o roteiro');
+      return;
+    }
+    toast.success('Roteiro excluído');
     onUnpublished?.();
   };
 
@@ -672,14 +686,13 @@ export function CreatorItineraryDashboardScreen({
         initialTags={localItinerary.tags ?? []}
         initialMainTag={localItinerary.mainTag ?? ''}
         onSave={handleSave}
-        onUnpublish={handleUnpublish}
+        onUnpublish={handleDelete}
         isPaused={isPaused}
         onTogglePause={handleTogglePause}
         onEditItinerary={() => {
           setEditOpen(false);
           onEdit?.(localItinerary);
         }}
-        onDelete={onDelete}
       />
 
       <BottomSheet
@@ -773,7 +786,7 @@ export function CreatorItineraryDashboardScreen({
               className="w-full flex flex-col items-start gap-4 active:opacity-70 transition-opacity"
               onClick={() => {
                 setShowOptionsSheet(false);
-                setShowUnpublishConfirm(true);
+                setShowDeleteConfirm(true);
               }}
             >
               <div className="w-full flex justify-between items-center h-[24px]">
@@ -909,18 +922,16 @@ export function CreatorItineraryDashboardScreen({
         }}
       />
 
-      {onDelete && (
-        <DeleteConfirmSheet
-          isOpen={showDeleteConfirm}
-          onClose={() => setShowDeleteConfirm(false)}
-          title="Excluir roteiro?"
-          description="Tem certeza que deseja excluir este roteiro da sua loja? Esta ação não poderá ser desfeita."
-          onConfirm={() => {
-            setShowDeleteConfirm(false);
-            onDelete();
-          }}
-        />
-      )}
+      <DeleteConfirmSheet
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        title="Excluir roteiro?"
+        description="Ele será removido da sua loja e do marketplace. Quem já comprou continuará com o roteiro. Esta ação não poderá ser desfeita."
+        onConfirm={() => {
+          setShowDeleteConfirm(false);
+          void handleDelete();
+        }}
+      />
     </div>
   );
 }

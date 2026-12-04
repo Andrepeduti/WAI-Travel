@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowLeft,
   Check,
   ChevronDown,
   Heart,
   Info,
   Landmark,
+  Loader2,
   Mountain,
   Search,
   Sparkles,
@@ -20,7 +21,6 @@ import {
   MapPin,
   type LucideIcon,
 } from 'lucide-react';
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import {
   ITINERARY_TYPE_OPTIONS,
@@ -34,6 +34,7 @@ import { SOCIAL_NETWORKS } from './SocialIcons';
 
 const TOTAL_STEPS = 4;
 const MAX_ITINERARY_TYPES = 5;
+const MAX_MOTIVATION = 500;
 
 const TYPE_ICONS: Record<string, LucideIcon> = {
   budget: Wallet,
@@ -51,7 +52,8 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
 interface CreatorProfileFlowProps {
   /** Voltar no primeiro passo (volta para a intro do criador). */
   onExit: () => void;
-  onSubmit: (data: CreatorApplicationInput) => void;
+  /** Salva as respostas; devolve false se falhar (o formulário continua aberto). */
+  onSubmit: (data: CreatorApplicationInput) => Promise<boolean> | boolean | void;
   /** Respostas já preenchidas (ex.: ao voltar depois de uma falha ao salvar). */
   initialData?: CreatorApplicationInput | null;
 }
@@ -62,7 +64,8 @@ export function CreatorProfileFlow({ onExit, onSubmit, initialData }: CreatorPro
   const [types, setTypes] = useState<string[]>(initialData?.itineraryTypes ?? []);
   const [socialNetwork, setSocialNetwork] = useState(initialData?.socialNetwork ?? SOCIAL_NETWORKS[0].id);
   const [socialHandle, setSocialHandle] = useState(initialData?.socialHandle ?? '');
-  const [motivation, setMotivation] = useState(initialData?.motivation ?? '');
+  const [motivation, setMotivation] = useState((initialData?.motivation ?? '').slice(0, MAX_MOTIVATION));
+  const [submitting, setSubmitting] = useState(false);
 
   const canAdvance =
     step === 0 ? destinations.length > 0 :
@@ -70,13 +73,18 @@ export function CreatorProfileFlow({ onExit, onSubmit, initialData }: CreatorPro
     step === 2 ? true :
     motivation.trim().length > 0;
 
-  const next = () => {
-    if (!canAdvance) return;
+  const next = async () => {
+    if (!canAdvance || submitting) return;
     if (step < TOTAL_STEPS - 1) {
       setStep((s) => s + 1);
       return;
     }
-    onSubmit({ destinations, itineraryTypes: types, socialNetwork, socialHandle, motivation });
+    setSubmitting(true);
+    try {
+      await onSubmit({ destinations, itineraryTypes: types, socialNetwork, socialHandle, motivation });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const back = () => (step === 0 ? onExit() : setStep((s) => s - 1));
@@ -100,7 +108,7 @@ export function CreatorProfileFlow({ onExit, onSubmit, initialData }: CreatorPro
           aria-label="Voltar"
           className="w-10 h-10 -ml-1 rounded-full flex items-center justify-center text-[#131535] active:bg-[#131535]/5"
         >
-          <ArrowLeft size={22} />
+          <CaretLeft size={22} />
         </button>
         <div className="mt-3 px-1 flex items-center gap-2 text-[13px] text-[#131535]/55">
           <span>{step + 1} de {TOTAL_STEPS}</span>
@@ -147,15 +155,16 @@ export function CreatorProfileFlow({ onExit, onSubmit, initialData }: CreatorPro
         <button
           type="button"
           onClick={next}
-          disabled={!canAdvance}
+          disabled={!canAdvance || submitting}
           className={cn(
-            'w-full h-14 rounded-2xl font-bold text-[16px] tracking-[-0.01em] transition-all',
+            'w-full h-14 rounded-2xl font-bold text-[16px] tracking-[-0.01em] transition-all flex items-center justify-center gap-2',
             canAdvance
               ? 'bg-[#9DCC36] text-[#0A0A0A] active:scale-[0.99]'
               : 'bg-[#E6E8DC] text-[#0A0A0A]/30 cursor-not-allowed',
           )}
         >
-          {step === TOTAL_STEPS - 1 ? 'Enviar respostas' : 'Continuar'}
+          {submitting && <Loader2 size={18} className="animate-spin" />}
+          {step === TOTAL_STEPS - 1 ? 'Enviar respostas' : step === 0 ? `Continuar (${destinations.length})` : 'Continuar'}
         </button>
       </div>
     </motion.div>
@@ -173,20 +182,34 @@ function StepHeading({ title, subtitle }: { title: ReactNode; subtitle?: string 
   );
 }
 
-function Checkbox({ checked }: { checked: boolean }) {
+function Checkbox({ checked, dark }: { checked: boolean; /** Quadrado escuro (lista de destinos). */ dark?: boolean }) {
   return (
     <span
       className={cn(
-        'w-5 h-5 shrink-0 rounded-[5px] border-[1.5px] flex items-center justify-center transition-colors',
-        checked ? 'bg-[#9DCC36] border-[#9DCC36]' : 'border-[#131535]/55',
+        'shrink-0 flex items-center justify-center transition-colors',
+        dark ? 'w-6 h-6 rounded-[6px] border-[1.5px]' : 'w-5 h-5 rounded-[5px] border-[1.5px]',
+        checked
+          ? dark
+            ? 'bg-[#141530] border-[#141530]'
+            : 'bg-[#9DCC36] border-[#9DCC36]'
+          : 'border-[#131535]/55',
       )}
     >
-      {checked && <Check size={13} strokeWidth={3} className="text-[#0A0A0A]" />}
+      {checked && <Check size={dark ? 16 : 13} strokeWidth={3} className={dark ? 'text-white' : 'text-[#0A0A0A]'} />}
     </span>
   );
 }
 
 /* --------------------------------- Step 1 --------------------------------- */
+
+/** Sugestões fixas (sempre visíveis, independentes da busca). */
+const SUGGESTED_DESTINATIONS: CreatorDestination[] = [
+  { placeId: 'suggested:paris-fr', name: 'Paris', location: 'França', countryCode: 'FR', flag: '🇫🇷' },
+  { placeId: 'suggested:london-gb', name: 'Londres', location: 'Reino Unido', countryCode: 'GB', flag: '🇬🇧' },
+  { placeId: 'suggested:italy', name: 'Itália', location: '', countryCode: 'IT', flag: '🇮🇹' },
+  { placeId: 'suggested:brazil', name: 'Brasil', location: '', countryCode: 'BR', flag: '🇧🇷' },
+  { placeId: 'suggested:rio-br', name: 'Rio de Janeiro', location: 'Brasil', countryCode: 'BR', flag: '🇧🇷' },
+];
 
 function DestinationsStep({
   value,
@@ -195,99 +218,19 @@ function DestinationsStep({
   value: CreatorDestination[];
   onChange: (v: CreatorDestination[]) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const full = value.length >= MAX_CREATOR_DESTINATIONS;
-
-  return (
-    <>
-      <StepHeading
-        title="Quais destinos você conhece bem e poderia criar roteiros para vender?"
-        subtitle={`Selecione até ${MAX_CREATOR_DESTINATIONS} destinos.`}
-      />
-
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        disabled={full}
-        className="mt-6 w-full h-14 px-4 rounded-2xl bg-[#F5F5F5] flex items-center gap-3 text-left disabled:opacity-50"
-      >
-        <Search size={18} className="text-[#131535]/70 shrink-0" />
-        <span className="text-[14px] text-[#131535]/50">Buscar cidade, país ou região</span>
-      </button>
-
-      {value.length > 0 && (
-        <>
-          <h2 className="mt-8 mb-3 text-[16px] font-semibold text-[#131535]">Adicionados</h2>
-          <div className="flex flex-wrap gap-2">
-            <AnimatePresence initial={false}>
-              {value.map((d) => (
-                <motion.div
-                  key={d.placeId}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  className="h-11 pl-3 pr-2 rounded-full border border-[#131535] flex items-center gap-2 text-[14px] text-[#131535] max-w-full"
-                >
-                  <span className="text-[18px] leading-none">{d.flag}</span>
-                  <span className="truncate">{destinationLabel(d)}</span>
-                  <button
-                    type="button"
-                    aria-label={`Remover ${d.name}`}
-                    onClick={() => onChange(value.filter((x) => x.placeId !== d.placeId))}
-                    className="w-6 h-6 rounded-full flex items-center justify-center active:bg-[#131535]/10"
-                  >
-                    <X size={14} />
-                  </button>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        </>
-      )}
-
-      <DestinationSearchSheet
-        open={open}
-        onOpenChange={setOpen}
-        current={value}
-        onConfirm={(added) => onChange([...value, ...added])}
-      />
-    </>
-  );
-}
-
-function DestinationSearchSheet({
-  open,
-  onOpenChange,
-  current,
-  onConfirm,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  current: CreatorDestination[];
-  onConfirm: (added: CreatorDestination[]) => void;
-}) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CreatorDestination[]>([]);
   const [loading, setLoading] = useState(false);
-  const [picked, setPicked] = useState<Map<string, CreatorDestination>>(new Map());
   const requestRef = useRef(0);
 
-  const currentIds = new Set(current.map((d) => d.placeId));
-  const remaining = MAX_CREATOR_DESTINATIONS - current.length;
-
-  useEffect(() => {
-    if (!open) {
-      setQuery('');
-      setResults([]);
-      setPicked(new Map());
-      setLoading(false);
-    }
-  }, [open]);
+  const selectedIds = new Set(value.map((d) => d.placeId));
+  const full = value.length >= MAX_CREATOR_DESTINATIONS;
+  const searching = query.trim().length >= 2;
 
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {
+      requestRef.current++;
       setResults([]);
       setLoading(false);
       return;
@@ -303,113 +246,100 @@ function DestinationSearchSheet({
     return () => clearTimeout(t);
   }, [query]);
 
-  const toggle = (d: CreatorDestination) =>
-    setPicked((cur) => {
-      const next = new Map(cur);
-      if (next.has(d.placeId)) next.delete(d.placeId);
-      else if (next.size < remaining) next.set(d.placeId, d);
-      return next;
-    });
-
-  const confirm = () => {
-    onConfirm(Array.from(picked.values()));
-    onOpenChange(false);
+  const toggle = (d: CreatorDestination) => {
+    if (selectedIds.has(d.placeId)) onChange(value.filter((x) => x.placeId !== d.placeId));
+    else if (!full) onChange([...value, d]);
   };
 
-  const noQuery = query.trim().length < 2;
+  const rows = searching ? results : value;
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="rounded-t-[28px] px-0 pt-5 pb-0 flex flex-col max-h-[88dvh] h-[88dvh] gap-0"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-      >
-        <div className="px-5 flex justify-end">
-          <SheetClose
-            aria-label="Fechar"
-            className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center text-[#131535] active:bg-[#131535]/5"
-          >
-            <X size={22} />
-          </SheetClose>
-        </div>
-        <SheetTitle className="px-5 mt-2 text-[22px] font-bold tracking-[-0.02em] text-[#131535]">Buscar lugar</SheetTitle>
-        <SheetDescription className="sr-only">Busque cidades, países ou regiões para adicionar</SheetDescription>
+    <>
+      <StepHeading
+        title="Quais destinos você conhece bem e poderia criar roteiros para vender?"
+        subtitle={`Selecione até ${MAX_CREATOR_DESTINATIONS} destinos.`}
+      />
 
-        <div className="px-5 mt-5">
-          <div className="h-14 px-4 rounded-2xl bg-[#F5F5F5] flex items-center gap-3">
-            <Search size={18} className="text-[#131535]/70 shrink-0" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar cidade, país ou região"
-              autoComplete="off"
-              autoCorrect="off"
-              enterKeyHint="search"
-              className="flex-1 min-w-0 bg-transparent outline-none text-[16px] text-[#131535] placeholder:text-[#131535]/45"
-            />
-            {query && (
-              <button type="button" aria-label="Limpar" onClick={() => setQuery('')} className="text-[#131535]/70">
-                <X size={18} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 mt-2">
-          {noQuery ? (
-            <p className="py-10 text-center text-[14px] text-[#131535]/50">Digite o nome de uma cidade, país ou região.</p>
-          ) : loading && results.length === 0 ? (
-            <div className="py-4 space-y-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-12 rounded-xl animate-shimmer bg-[length:200%_100%] bg-[linear-gradient(90deg,#EEF0E6_25%,#F8F9F3_50%,#EEF0E6_75%)]" />
-              ))}
-            </div>
-          ) : results.length === 0 ? (
-            <p className="py-10 text-center text-[14px] text-[#131535]/50">Nenhum lugar encontrado.</p>
-          ) : (
-            <ul>
-              {results.map((d) => {
-                const already = currentIds.has(d.placeId);
-                const checked = already || picked.has(d.placeId);
-                const blocked = !checked && picked.size >= remaining;
-                return (
-                  <li key={d.placeId} className="border-b border-[#131535]/10 last:border-b-0">
-                    <button
-                      type="button"
-                      disabled={already || blocked}
-                      onClick={() => toggle(d)}
-                      className="w-full py-4 flex items-center gap-3 text-left disabled:opacity-50"
-                    >
-                      <span className="text-[22px] leading-none w-7 text-center">{d.flag}</span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[14px] font-semibold text-[#131535] truncate">{d.name}</p>
-                        {d.location && <p className="text-[13px] text-[#131535]/55 truncate">{d.location}</p>}
-                      </div>
-                      <Checkbox checked={checked} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        <div className="px-5 pt-4 pb-[max(env(safe-area-inset-bottom),24px)] border-t border-[#131535]/10 bg-white">
-          <button
-            type="button"
-            onClick={confirm}
-            disabled={picked.size === 0}
-            className={cn(
-              'w-full h-14 rounded-2xl font-bold text-[16px] transition-all',
-              picked.size > 0 ? 'bg-[#9DCC36] text-[#0A0A0A] active:scale-[0.99]' : 'bg-[#E6E8DC] text-[#0A0A0A]/30 cursor-not-allowed',
-            )}
-          >
-            Adicionar
+      <div className="mt-8 h-14 px-4 rounded-2xl bg-[#F6F6F6] flex items-center gap-2">
+        <Search size={16} className="text-[#818181] shrink-0" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar cidade, país ou região"
+          autoComplete="off"
+          autoCorrect="off"
+          enterKeyHint="search"
+          className="flex-1 min-w-0 bg-transparent outline-none text-[16px] text-[#141530] placeholder:text-[#818181]"
+        />
+        {query && (
+          <button type="button" aria-label="Limpar busca" onClick={() => setQuery('')} className="text-[#131535]/70">
+            <X size={18} />
           </button>
+        )}
+      </div>
+
+      {searching && loading && results.length === 0 ? (
+        <div className="mt-8 space-y-3">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-12 rounded-xl animate-shimmer bg-[length:200%_100%] bg-[linear-gradient(90deg,#EEF0E6_25%,#F8F9F3_50%,#EEF0E6_75%)]"
+            />
+          ))}
         </div>
-      </SheetContent>
-    </Sheet>
+      ) : searching && results.length === 0 ? (
+        <p className="mt-8 text-center text-[14px] text-[#131535]/50">Nenhum lugar encontrado.</p>
+      ) : rows.length > 0 ? (
+        <ul className="mt-8">
+          {rows.map((d) => {
+            const checked = selectedIds.has(d.placeId);
+            const blocked = !checked && full;
+            return (
+              <li key={d.placeId} className="border-b border-[#E7E7EE] last:border-b-0">
+                <button
+                  type="button"
+                  disabled={blocked}
+                  onClick={() => toggle(d)}
+                  aria-pressed={checked}
+                  className="w-full py-4 flex items-center gap-4 text-left disabled:opacity-50"
+                >
+                  <MapPin size={16} className="text-[#141530] shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[14px] font-semibold leading-4 text-[#141530] truncate">{d.name}</p>
+                    <p className="mt-1 text-[14px] font-medium leading-4 text-[#646464] truncate">{d.location || 'País'}</p>
+                  </div>
+                  <Checkbox checked={checked} dark />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+
+      <h2 className="mt-8 mb-4 text-[16px] font-semibold text-[#171F2C]">Sugestões</h2>
+      <div className="flex flex-wrap gap-3">
+        {SUGGESTED_DESTINATIONS.map((d) => {
+          const checked = selectedIds.has(d.placeId);
+          const blocked = !checked && full;
+          return (
+            <button
+              key={d.placeId}
+              type="button"
+              disabled={blocked}
+              onClick={() => toggle(d)}
+              aria-pressed={checked}
+              className={cn(
+                'h-10 pl-3 pr-4 rounded-full border border-[#141530] flex items-center gap-1.5 text-[14px] font-medium transition-colors disabled:opacity-45',
+                checked ? 'bg-[#141530] text-white' : 'bg-white text-[#141530]',
+              )}
+            >
+              <span className="text-[20px] leading-none">{d.flag}</span>
+              {destinationLabel(d)}
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
@@ -544,22 +474,37 @@ function SocialStep({
 /* --------------------------------- Step 4 --------------------------------- */
 
 function MotivationStep({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  // Cresce junto com o texto, sem barra de rolagem interna.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
   return (
     <>
       <StepHeading
         title="Por que você quer ser um criador WAI?"
         subtitle="Compartilhe o que inspira você a viajar e o que torna suas experiências únicas."
       />
-      <label className="mt-6 block rounded-2xl bg-[#F5F5F5] p-4 focus-within:bg-white border border-transparent focus-within:border-[#131535]/40 transition-colors">
+      <label className="mt-6 block rounded-2xl bg-[#F5F5F5] p-4 focus-within:bg-white border border-transparent focus-within:border-[#9DCC36] transition-colors">
         <span className="block text-[12px] text-[#131535]/55">
           O que torna seus roteiros especiais?<span className="text-[#D92D20]">*</span>
         </span>
         <textarea
+          ref={ref}
           value={value}
-          onChange={(e) => onChange(e.target.value.slice(0, 1000))}
-          rows={8}
-          className="mt-2 w-full resize-none bg-transparent outline-none text-[16px] leading-snug text-[#131535]"
+          onChange={(e) => onChange(e.target.value.slice(0, MAX_MOTIVATION))}
+          maxLength={MAX_MOTIVATION}
+          rows={3}
+          className="mt-2 w-full resize-none overflow-hidden bg-transparent outline-none text-[16px] leading-snug text-[#131535]"
         />
+        <span className="mt-1 block text-right text-[12px] text-[#131535]/55">
+          {value.length}/{MAX_MOTIVATION}
+        </span>
       </label>
     </>
   );

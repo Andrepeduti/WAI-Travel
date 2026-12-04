@@ -1,7 +1,7 @@
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowLeft,
   Binoculars,
   Bike,
   Brush,
@@ -10,7 +10,6 @@ import {
   Check,
   Drama,
   Film,
-  Mail,
   Music,
   PartyPopper,
   Pizza,
@@ -160,7 +159,7 @@ export function OnboardingFlow({
             aria-label="Voltar"
             className="w-10 h-10 -ml-1 rounded-full flex items-center justify-center text-[#131535] active:bg-[#131535]/5"
           >
-            <ArrowLeft size={22} />
+            <CaretLeft size={22} />
           </button>
         ) : (
           <div className="h-10" />
@@ -195,7 +194,6 @@ export function OnboardingFlow({
               <ProfileStep
                 name={name}
                 onNameChange={setName}
-                email={email}
                 gender={gender}
                 onGenderChange={setGender}
                 birthdate={birthdate}
@@ -246,13 +244,13 @@ export function OnboardingFlow({
 function StepHeading({ title, subtitle }: { title: ReactNode; subtitle?: string }) {
   return (
     <>
-      <h1 className="text-[26px] leading-[1.15] font-bold tracking-[-0.02em] text-[#131535] break-words">{title}</h1>
+      <h1 className="text-[22px] leading-[1.15] font-semibold tracking-[-0.02em] text-[#131535] break-words">{title}</h1>
       {subtitle && <p className="mt-2 text-[14px] leading-snug text-[#131535]/60">{subtitle}</p>}
     </>
   );
 }
 
-const Divider = () => <div className="my-6 h-px bg-[#131535]/10" />;
+const Divider = () => <div className="h-8" aria-hidden />;
 
 function Chip({
   active,
@@ -287,7 +285,6 @@ function Chip({
 function ProfileStep({
   name,
   onNameChange,
-  email,
   gender,
   onGenderChange,
   birthdate,
@@ -295,18 +292,16 @@ function ProfileStep({
 }: {
   name: string;
   onNameChange: (v: string) => void;
-  email: string;
   gender: string | null;
   onGenderChange: (v: string | null) => void;
   birthdate: string;
   onBirthdateChange: (v: string) => void;
 }) {
   const [birthTouched, setBirthTouched] = useState(false);
-  const trimmed = name.trim();
   const birthFormatInvalid = birthdate.length === 10 ? !isValidBirthdate(birthdate) : birthTouched && birthdate.length > 0;
   const underage = birthdate.length === 10 && isValidBirthdate(birthdate) && !isAdult(birthdate);
   const birthError = underage
-    ? `O WAI é para maiores de ${MIN_AGE} anos.`
+    ? `Você precisa ter ${MIN_AGE} anos ou mais`
     : birthFormatInvalid
       ? 'Informe uma data de nascimento válida.'
       : null;
@@ -314,7 +309,7 @@ function ProfileStep({
   return (
     <>
       <StepHeading
-        title={`Olá, ${trimmed || 'viajante'}!`}
+        title="Olá, viajante!"
         subtitle="Responda algumas perguntas para finalizar seu cadastro."
       />
 
@@ -328,8 +323,6 @@ function ProfileStep({
           autoCapitalize="words"
           autoComplete="nickname"
         />
-        {/* E-mail já verificado: não editável (o banco também bloqueia a alteração). */}
-        <AuthField label="E-mail" required value={email} readOnly icon={<Mail size={18} />} />
       </div>
 
       <Divider />
@@ -456,6 +449,7 @@ function UsernameStep({
       <div className="mt-6">
         <AuthField
           label="seunome"
+          inlineLabel
           required
           value={value}
           onValueChange={(v) => {
@@ -466,7 +460,7 @@ function UsernameStep({
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          icon={<span className="text-[18px] font-medium leading-none">@</span>}
+          icon={<span className="block w-[14px] text-center text-[18px] font-medium leading-none">@</span>}
           error={error}
           success={available ? 'Essa é uma boa escolha!' : null}
           rightSlot={
@@ -530,7 +524,7 @@ function TripTypeStep({ selected, onToggle }: { selected: string[]; onToggle: (l
 function GoalsStep({ selected, onToggle }: { selected: string[]; onToggle: (id: string) => void }) {
   return (
     <>
-      <StepHeading title="O que você busca na WAI?" subtitle="Escolha a opção que mais combina com você" />
+      <StepHeading title="O que você busca na WAI?" subtitle="Escolha as opções que mais combinam com você" />
       <div className="mt-6 space-y-3">
         {GOAL_OPTIONS.map(({ id, title }) => {
           const active = selected.includes(id);

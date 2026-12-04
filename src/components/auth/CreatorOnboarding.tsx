@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { BarChart3, HandCoins, Users, type LucideIcon } from 'lucide-react';
+import { BarChart3, HandCoins, Loader2, Users, type LucideIcon } from 'lucide-react';
 
 /* ------------------------------ Transição --------------------------------- */
 
@@ -76,7 +76,7 @@ const BENEFITS: { icon: LucideIcon; title: string; description: string }[] = [
 ];
 
 interface CreatorIntroProps {
-  /** "Criar depois": segue para a home. */
+  /** "Fazer depois": segue para a home. */
   onSkip: () => void;
   /** "Começar agora": abre o formulário do perfil de criador. */
   onStart: () => void;
@@ -88,10 +88,10 @@ export function CreatorIntro({ onSkip, onStart }: CreatorIntroProps) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.4 }}
-      className="absolute inset-0 flex flex-col bg-white"
+      className="absolute inset-0 flex flex-col bg-[#F3F3F3]"
     >
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-[max(env(safe-area-inset-top),24px)] pb-4">
-        <h1 className="mt-6 text-[26px] leading-[1.15] font-bold tracking-[-0.02em] text-[#131535]">
+      <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-[max(env(safe-area-inset-top),24px)] pb-4">
+        <h1 className="mt-6 text-[24px] leading-[1.15] font-semibold tracking-[-0.02em] text-[#131535]">
           Vamos começar seu perfil de criador?
         </h1>
         <p className="mt-2 text-[14px] leading-snug text-[#131535]/60">
@@ -107,35 +107,35 @@ export function CreatorIntro({ onSkip, onStart }: CreatorIntroProps) {
           />
         </div>
 
-        <h2 className="mt-6 text-[15px] font-semibold text-[#131535]">Como criador no WAI, você pode:</h2>
+        <h2 className="mt-6 text-[16px] font-semibold text-[#131535]">Como criador no WAI, você pode:</h2>
         <ul className="mt-3">
           {BENEFITS.map(({ icon: Icon, title, description }, i) => (
             <li
               key={title}
-              className={`flex items-start gap-3 py-4 ${i > 0 ? 'border-t border-[#131535]/10' : ''}`}
+              className={`flex items-start gap-3 py-4 ${i > 0 ? 'border-t border-[#DDDDDD]' : ''}`}
             >
               <Icon size={24} strokeWidth={1.6} className="mt-0.5 shrink-0 text-[#131535]" />
               <div>
-                <p className="text-[15px] font-semibold text-[#131535]">{title}</p>
-                <p className="mt-0.5 text-[13px] leading-snug text-[#131535]/60">{description}</p>
+                <p className="text-[16px] font-semibold text-[#131535]">{title}</p>
+                <p className="mt-0.5 text-[14px] leading-snug text-[#131535]/60">{description}</p>
               </div>
             </li>
           ))}
         </ul>
       </div>
 
-      <div className="px-5 pt-4 pb-[max(env(safe-area-inset-bottom),24px)] border-t border-[#131535]/10 flex gap-3">
+      <div className="px-6 pt-4 pb-[max(env(safe-area-inset-bottom),24px)] border-t border-[#DDDDDD] flex gap-3">
         <button
           type="button"
           onClick={onSkip}
-          className="flex-1 h-14 rounded-2xl border-[1.5px] border-[#131535] text-[#131535] font-bold text-[15px] active:bg-[#131535]/5"
+          className="flex-1 h-14 rounded-2xl border-[1.5px] border-[#131535] text-[#131535] font-bold text-[16px] active:bg-[#131535]/5"
         >
-          Criar depois
+          Fazer depois
         </button>
         <button
           type="button"
           onClick={onStart}
-          className="flex-1 h-14 rounded-2xl bg-[#9DCC36] text-[#0A0A0A] font-bold text-[15px] active:scale-[0.99] transition-transform"
+          className="flex-1 h-14 rounded-2xl bg-[#9DCC36] text-[#0A0A0A] font-bold text-[16px] active:scale-[0.99] transition-transform"
         >
           Começar agora
         </button>
@@ -146,8 +146,21 @@ export function CreatorIntro({ onSkip, onStart }: CreatorIntroProps) {
 
 /* -------------------------------- Final ----------------------------------- */
 
-/** Tela final do onboarding de criador (depois do avião, com os dados já salvos). */
-export function CreatorDone({ name, onContinue }: { name: string; onContinue: () => void }) {
+/** Tela final do onboarding de criador (depois do envio, com os dados já salvos). */
+export function CreatorDone({ name, onContinue }: { name: string; onContinue: () => void | Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+
+  // Mostra o loading enquanto a saída da tela (atualizar o status e navegar) não termina.
+  const handleContinue = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onContinue();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -190,18 +203,22 @@ export function CreatorDone({ name, onContinue }: { name: string; onContinue: ()
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.5, delay: 0.4 }}
-          className="mt-4 text-[14px] leading-snug text-white/85 max-w-[300px]"
+          className="mt-4 -mx-6 text-[14px] leading-snug text-white/85"
         >
-          Seu perfil está pronto para criar experiências, descobrir novos destinos e construir uma comunidade.
+          Seu perfil está pronto para criar experiências,
+          <br />
+          descobrir novos destinos e construir uma comunidade.
         </motion.p>
       </div>
 
       <div className="px-5 pb-[max(env(safe-area-inset-bottom),24px)]">
         <button
           type="button"
-          onClick={onContinue}
-          className="w-full h-14 rounded-2xl bg-[#9DCC36] text-[#0A0A0A] font-bold text-[16px] active:scale-[0.99] transition-transform"
+          onClick={handleContinue}
+          disabled={busy}
+          className="w-full h-14 rounded-2xl bg-[#9DCC36] text-[#0A0A0A] font-bold text-[16px] active:scale-[0.99] transition-transform flex items-center justify-center gap-2"
         >
+          {busy && <Loader2 size={18} className="animate-spin" />}
           Começar a explorar
         </button>
       </div>

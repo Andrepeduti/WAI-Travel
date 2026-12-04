@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion, LayoutGroup } from 'framer-motion';
+import { House, MagnifyingGlass, Storefront, User } from '@phosphor-icons/react';
 
 export type TabType = 'home' | 'create' | 'store' | 'trips' | 'ai' | 'profile';
 
@@ -19,75 +20,28 @@ const navItems: {
     id: 'home',
     label: 'Início',
     renderIcon: (isActive) => (
-      <svg
-        className="w-[22px] h-[22px] flex-shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={isActive ? '2.3' : '1.8'}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1V9.5z" />
-      </svg>
+      <House size={22} weight={isActive ? 'fill' : 'regular'} className="flex-shrink-0" />
     ),
   },
   {
     id: 'store',
     label: 'Minha loja',
     renderIcon: (isActive) => (
-      <svg
-        className="w-[22px] h-[22px] flex-shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={isActive ? '2.3' : '1.8'}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M3 9l1.5-5h15L21 9" />
-        <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
-        <path d="M5 12v8h14v-8" />
-        <path d="M10 20v-4h4v4" />
-      </svg>
+      <Storefront size={22} weight={isActive ? 'fill' : 'regular'} className="flex-shrink-0" />
     ),
   },
   {
     id: 'trips',
     label: 'Viagens',
     renderIcon: (isActive) => (
-      <svg
-        className="w-[22px] h-[22px] flex-shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={isActive ? '2.3' : '1.8'}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M9 18l6-3 6 3V6l-6-3-6 3-6-3v15l6 3z" />
-        <circle cx="15" cy="11" r="2.5" />
-        <path d="M17 13l2 2" />
-      </svg>
+      <MagnifyingGlass size={22} weight={isActive ? 'bold' : 'regular'} className="flex-shrink-0" />
     ),
   },
   {
     id: 'profile',
     label: 'Perfil',
     renderIcon: (isActive) => (
-      <svg
-        className="w-[22px] h-[22px] flex-shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={isActive ? '2.3' : '1.8'}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <circle cx="12" cy="9.5" r="3" fill={isActive ? 'currentColor' : 'none'} />
-        <path d="M6.8 18.5c1.2-2 3.1-3 5.2-3s4 1 5.2 3" />
-      </svg>
+      <User size={22} weight={isActive ? 'fill' : 'regular'} className="flex-shrink-0" />
     ),
   },
 ];

@@ -68,7 +68,7 @@ const PurchasesScreen = lazy(() => import('@/components/screens/PurchasesScreen'
 const SubscriptionScreen = lazy(() => import('@/components/screens/SubscriptionScreen').then(m => ({ default: m.SubscriptionScreen })));
 const GoalsSettingsScreen = lazy(() => import('@/components/screens/GoalsSettingsScreen').then(m => ({ default: m.GoalsSettingsScreen })));
 
-import { useIsSeller } from '@/hooks/useUserGoals';
+import { useCreatorStatus } from '@/hooks/useUserGoals';
 import { addOptimisticItinerary, buildOptimisticItinerary, removeOptimisticItinerary, replaceOptimisticItinerary, useMyItineraries } from '@/hooks/use-my-itineraries';
 import { type UserItinerary } from '@/components/screens/TripsScreen';
 import { createItinerary, updateItinerary, deleteItinerary, getUserItineraryById } from '@/lib/itinerariesApi';
@@ -143,8 +143,13 @@ const Index = () => {
   const [createItineraryInitialType, setCreateItineraryInitialType] = useState<'personal' | 'seller' | undefined>();
   const [showPlanLimitSheet, setShowPlanLimitSheet] = useState(false);
   const { itineraries: myItinerariesForLimit } = useMyItineraries();
-  // "Minha loja" aparece só para vendedores.
-  const showStoreTab = useIsSeller();
+  // "Minha loja" aparece só para quem pediu acesso de criador (aprovado, na lista de espera ou
+  // com o formulário pendente). Planejador/explorador não veem a aba.
+  const { status: creatorStatus, loading: creatorStatusLoading } = useCreatorStatus();
+  const showStoreTab = creatorStatus !== 'none';
+  useEffect(() => {
+    if (!creatorStatusLoading && creatorStatus === 'none' && activeTab === 'store') setActiveTab('home');
+  }, [creatorStatusLoading, creatorStatus, activeTab]);
   const FREE_PLAN_ITINERARY_LIMIT = Infinity;
   // Conta apenas roteiros originais criados pelo próprio usuário.
   // Exclui: comprados (sourceDatasetId != null) e compartilhados (userId != auth user).
@@ -1480,6 +1485,14 @@ const Index = () => {
               setShowSavedItineraries(false);
               openListedItinerary(row);
             }}
+            onExplore={() => {
+              setShowSavedItineraries(false);
+              setActiveTab('store');
+            }}
+            onRecommendedClick={(item) => {
+              setShowSavedItineraries(false);
+              openRecommendedItinerary(item);
+            }}
           />
         </div>
       </div>
@@ -1824,6 +1837,7 @@ const Index = () => {
             onUserItineraryClick={handleUserItineraryClick}
             onUserPublicItineraryClick={(it) => setCreatorDashboardItinerary(it)}
             onCreateItinerary={(type) => tryOpenItinerarySheet(type)}
+            onOpenPanel={() => { setActiveTab('home'); setProfileSubScreen('sales'); }}
           />
         </Suspense>
       )}

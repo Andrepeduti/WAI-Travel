@@ -630,8 +630,18 @@ export async function fetchItineraryMemberAvatars(
   return result;
 }
 
-export async function deleteItinerary(id: string): Promise<void> {
+export async function deleteItinerary(id: string): Promise<boolean> {
   const now = new Date().toISOString();
+  // Se estava à venda, remove da loja primeiro. Quem já comprou mantém a cópia
+  // própria (linha separada em `itineraries`, ligada por source_itinerary_id).
+  const { error: listingErr } = await supabase
+    .from('itinerary_store_listing')
+    .update({ status: 'inactive', updated_at: now } as never)
+    .eq('itinerary_id', id);
+  if (listingErr) {
+    console.error('[itinerariesApi] deleteItinerary listing deactivate failed', listingErr);
+  }
+
   const { error } = await supabase
     .from('itineraries')
     .update({
@@ -642,9 +652,10 @@ export async function deleteItinerary(id: string): Promise<void> {
 
   if (error) {
     console.error('[itinerariesApi] deleteItinerary (soft delete) failed', error);
-    return;
+    return false;
   }
   emitItinerariesChanged('delete', id);
+  return true;
 }
 
 /**

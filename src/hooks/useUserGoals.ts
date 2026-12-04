@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { useMyItineraries } from '@/hooks/use-my-itineraries';
+import { SELL_GOAL_ID } from '@/lib/goalOptions';
 
 export const USER_GOALS_QUERY_KEY = 'user-goals';
+export const CREATOR_ACCESS_QUERY_KEY = 'creator-access';
 
 /** Objetivos escolhidos no onboarding (profiles.goals): organize | discover | sell. */
 export function useUserGoals() {
@@ -29,15 +30,42 @@ export function useUserGoals() {
 }
 
 /**
- * Vendedor = escolheu "sell" no onboarding, ou já tem roteiro à venda
- * (para não tirar o acesso de quem já vendia antes do objetivo existir).
+ * Situação do usuário na fase de expansão de criadores:
+ * - none: não quer vender (planejador/explorador) — sem aba "Minha loja"
+ * - needs-form: quer vender, mas ainda não respondeu o formulário (clicou em "Fazer depois")
+ * - waitlist: respondeu o formulário e aguarda análise
+ * - approved: acesso liberado (creator_access.enabled) — pode criar/publicar roteiros à venda
  */
-export function useIsSeller() {
+export type CreatorStatus = 'none' | 'needs-form' | 'waitlist' | 'approved';
+
+export function useCreatorStatus(): { status: CreatorStatus; loading: boolean } {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
   const goals = useUserGoals();
-  const { itineraries } = useMyItineraries();
-  return (
-    goals.includes('sell') ||
-    itineraries.some((it) => it.userId === user?.id && !it.deletedAt && (it.isPublic || it.isPersonal === false))
-  );
+
+  const { data, isLoading } = useQuery({
+    queryKey: [CREATOR_ACCESS_QUERY_KEY, userId],
+    enabled: !!userId,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const [access, application] = await Promise.all([
+        supabase.from('creator_access').select('enabled').eq('user_id', userId!).maybeSingle(),
+        supabase.from('creator_applications').select('user_id').eq('user_id', userId!).maybeSingle(),
+      ]);
+      if (access.error) throw access.error;
+      if (application.error) throw application.error;
+      return { enabled: access.data?.enabled === true, hasApplication: !!application.data };
+    },
+  });
+
+  let status: CreatorStatus = 'none';
+  if (data?.enabled) status = 'approved';
+  else if (goals.includes(SELL_GOAL_ID)) status = data?.hasApplication ? 'waitlist' : 'needs-form';
+
+  return { status, loading: !!userId && isLoading };
+}
+
+/** Vendedor = criador com acesso liberado. Só ele cria/publica roteiros na loja WAI. */
+export function useIsSeller() {
+  return useCreatorStatus().status === 'approved';
 }

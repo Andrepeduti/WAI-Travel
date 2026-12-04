@@ -17,21 +17,19 @@ type Phase =
   | 'creator-transition'
   | 'creator-intro'
   | 'creator-form'
-  | 'creator-saving'
   | 'creator-done'
   | 'finishing';
 
 /** Passo (índice) da tela de @, para onde voltamos se o @ escolhido já estiver em uso. */
 const USERNAME_STEP = 1;
 
-const OnboardingPage = () => {
+const OnboardingPageContent = () => {
   const navigate = useNavigate();
   const { session, loading: authLoading, onboardingCompleted, refreshOnboardingStatus } = useAuth();
   const [phase, setPhase] = useState<Phase>('flow');
   const [pendingData, setPendingData] = useState<OnboardingData | null>(null);
   const [usernameError, setUsernameError] = useState<string | null>(null);
   const [resumeStep, setResumeStep] = useState(0);
-  const [creatorData, setCreatorData] = useState<CreatorApplicationInput | null>(null);
   const targetRef = useRef('/');
   const savePromiseRef = useRef<Promise<boolean> | null>(null);
 
@@ -158,30 +156,24 @@ const OnboardingPage = () => {
     if (ok) setPhase('creator-intro');
   }, []);
 
-  const handleCreatorSubmit = (data: CreatorApplicationInput) => {
-    setCreatorData(data);
-    setPhase('creator-saving');
-  };
-
-  // Termina a animação do avião; só avança se as respostas do criador foram salvas.
-  const handleCreatorSaved = useCallback(async () => {
-    if (!session || !creatorData) {
-      setPhase('creator-form');
-      return;
-    }
-    if (await saveCreatorApplication(session.user.id, creatorData)) {
-      setPhase('creator-done');
-    } else {
+  /** Salva as respostas do criador. O botão do formulário mostra o loading enquanto isso roda. */
+  const handleCreatorSubmit = useCallback(
+    async (data: CreatorApplicationInput): Promise<boolean> => {
+      if (!session) return false;
+      if (await saveCreatorApplication(session.user.id, data)) {
+        setPhase('creator-done');
+        return true;
+      }
       toast.error('Não foi possível enviar suas respostas. Tente novamente.');
-      setPhase('creator-form');
-    }
-  }, [session, creatorData]);
+      return false;
+    },
+    [session],
+  );
 
   return (
     <div className="w-full min-h-[100dvh] bg-background flex justify-center">
       <div className="w-full h-[100dvh] relative overflow-hidden">
         {phase === 'saving' && <OnboardingLoading onComplete={handleLoadingComplete} />}
-        {phase === 'creator-saving' && <OnboardingLoading onComplete={handleCreatorSaved} />}
         {phase === 'finishing' && (
           <OnboardingLoading onComplete={goHome} />
         )}
@@ -210,7 +202,6 @@ const OnboardingPage = () => {
           {phase === 'creator-form' && (
             <CreatorProfileFlow
               key="creator-form"
-              initialData={creatorData}
               onExit={() => setPhase('creator-intro')}
               onSubmit={handleCreatorSubmit}
             />
@@ -222,6 +213,54 @@ const OnboardingPage = () => {
       </div>
     </div>
   );
+};
+
+/**
+ * Só em desenvolvimento, sem login e sem salvar nada, repetindo em loop:
+ * /onboarding?preview=loading (avião) e /onboarding?preview=creator-transition (logo WAI).
+ */
+const OnboardingPage = () => {
+  const [loop, setLoop] = useState(0);
+  const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('preview') : null;
+  if (preview === 'creator-transition') {
+    return (
+      <div className="fixed inset-0 bg-background">
+        <CreatorTransition key={loop} onDone={() => setLoop((n) => n + 1)} />
+      </div>
+    );
+  }
+  if (preview === 'creator-intro') {
+    return (
+      <div className="fixed inset-0 bg-background">
+        <CreatorIntro onSkip={() => {}} onStart={() => {}} />
+      </div>
+    );
+  }
+  if (preview === 'creator-form') {
+    return (
+      <div className="fixed inset-0 bg-background">
+        <CreatorProfileFlow
+          onExit={() => {}}
+          onSubmit={() => new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 3000))}
+        />
+      </div>
+    );
+  }
+  if (preview === 'creator-done') {
+    return (
+      <div className="fixed inset-0 bg-background">
+        <CreatorDone name="André" onContinue={() => {}} />
+      </div>
+    );
+  }
+  if (preview === 'loading') {
+    return (
+      <div className="fixed inset-0 bg-background">
+        <OnboardingLoading key={loop} onComplete={() => setLoop((n) => n + 1)} />
+      </div>
+    );
+  }
+  return <OnboardingPageContent />;
 };
 
 export default OnboardingPage;

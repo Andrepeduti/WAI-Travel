@@ -1,4 +1,5 @@
 import { Icon } from '@/components/ui/Icon';
+import { useIsSeller } from '@/hooks/useUserGoals';
 
 interface CreateOption {
   id: string;
@@ -29,7 +30,10 @@ interface CreateBottomSheetProps {
 }
 
 export function CreateBottomSheet({ isOpen, onClose, onOptionSelect }: CreateBottomSheetProps) {
+  // "Criar roteiro pra venda" só para criadores com acesso liberado.
+  const isSeller = useIsSeller();
   if (!isOpen) return null;
+  const visibleOptions = isSeller ? createOptions : createOptions.filter((o) => o.id !== 'seller');
 
   return (
     <>
@@ -52,7 +56,7 @@ export function CreateBottomSheet({ isOpen, onClose, onOptionSelect }: CreateBot
 
           {/* Options */}
           <div className="px-6 space-y-2">
-            {createOptions.map((option) => (
+            {visibleOptions.map((option) => (
               <button
                 key={option.id}
                 onClick={() => onOptionSelect(option.id)}

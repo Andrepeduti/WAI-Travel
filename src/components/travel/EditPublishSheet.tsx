@@ -6,7 +6,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { TRIP_TYPES } from '@/components/screens/FiltersScreen';
 import { toast } from 'sonner';
 import { loadPlannerData } from '@/lib/plannerApi';
-import { DeleteConfirmSheet } from '@/components/travel/DeleteConfirmSheet';
 import { UnpublishConfirmSheet } from '@/components/travel/UnpublishConfirmSheet';
 import { TAG_CATEGORIES, TAG_LABEL_BY_ID } from '@/data/itineraryTags';
 
@@ -35,7 +34,6 @@ interface EditPublishSheetProps {
   isPaused?: boolean;
   onTogglePause?: (next: boolean) => void;
   initialMainTag?: string;
-  onDelete?: () => void;
 }
 
 
@@ -77,7 +75,6 @@ export function EditPublishSheet({
   isPaused = false,
   onTogglePause,
   initialMainTag,
-  onDelete,
 }: EditPublishSheetProps) {
   const [title, setTitle] = useState(initialTitle);
   const [coverUrl, setCoverUrl] = useState(initialCoverUrl);
@@ -91,7 +88,6 @@ export function EditPublishSheet({
   const [showTitleSheet, setShowTitleSheet] = useState(false);
   const [showPriceSheet, setShowPriceSheet] = useState(false);
   const [showDescriptionSheet, setShowDescriptionSheet] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [activitiesCount, setActivitiesCount] = useState<number | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -147,7 +143,7 @@ export function EditPublishSheet({
     return () => { cancelled = true; };
   }, [open, itineraryId]);
 
-  const isAnySheetOpen = showTitleSheet || showPriceSheet || showDescriptionSheet || showTagsSheet || showStatusSheet || showUnpublishConfirm || showDeleteConfirm;
+  const isAnySheetOpen = showTitleSheet || showPriceSheet || showDescriptionSheet || showTagsSheet || showStatusSheet || showUnpublishConfirm;
 
   const numericPrice = Number(priceDigits || '0') / 100;
   const priceChanged = isFreeState ? initialPriceCents !== 0 : Math.round(numericPrice * 100) !== initialPriceCents;
@@ -339,18 +335,6 @@ export function EditPublishSheet({
               />
             </div>
           </div>
-
-          {/* Excluir roteiro button */}
-          {onDelete && (
-            <div className="mt-8">
-              <button
-                onClick={() => setShowDeleteConfirm(true)}
-                className="w-full h-[52px] rounded-2xl flex items-center justify-center font-semibold text-[15px] bg-[#FFEAEA] text-[#FF4B4B] active:scale-[0.99] transition-transform"
-              >
-                Excluir roteiro
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -779,21 +763,6 @@ export function EditPublishSheet({
           onUnpublishClick={() => {
             setShowStatusSheet(false);
             setShowUnpublishConfirm(true);
-          }}
-        />
-      )}
-
-      {/* Delete Confirmation Sheet */}
-      {onDelete && (
-        <DeleteConfirmSheet
-          isOpen={showDeleteConfirm}
-          onClose={() => setShowDeleteConfirm(false)}
-          title="Excluir roteiro?"
-          description="Tem certeza que deseja excluir este roteiro da sua loja? Esta ação não poderá ser desfeita."
-          onConfirm={() => {
-            setShowDeleteConfirm(false);
-            onDelete();
-            onClose();
           }}
         />
       )}

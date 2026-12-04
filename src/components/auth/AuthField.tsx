@@ -17,6 +17,8 @@ interface AuthFieldProps
   success?: string | null;
   /** Borda verde sem mensagem (ex.: senha válida). */
   valid?: boolean;
+  /** Label funciona como placeholder: fica no campo vazio e some quando há texto (não flutua). */
+  inlineLabel?: boolean;
 }
 
 /**
@@ -33,6 +35,7 @@ export function AuthField({
   error,
   success,
   valid,
+  inlineLabel,
   readOnly,
   disabled,
   onFocus,
@@ -41,7 +44,7 @@ export function AuthField({
 }: AuthFieldProps) {
   const id = useId();
   const [focused, setFocused] = useState(false);
-  const floating = focused || value.length > 0;
+  const floating = !inlineLabel && (focused || value.length > 0);
   const locked = readOnly || disabled;
 
   return (
@@ -60,7 +63,7 @@ export function AuthField({
         )}
       >
         {icon && (
-          <span className="absolute z-10 left-4 top-1/2 -translate-y-1/2 text-[#131535] pointer-events-none flex items-center">
+          <span className={cn('absolute z-10 left-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center transition-colors', error ? 'text-[#D92D20]' : 'text-[#131535]')}>
             {icon}
           </span>
         )}
@@ -68,9 +71,10 @@ export function AuthField({
           htmlFor={id}
           className={cn(
             'absolute z-10 pointer-events-none transition-all duration-150 text-[#131535]/55 whitespace-nowrap',
-            icon ? 'left-12' : 'left-4',
+            icon ? (inlineLabel ? 'left-[38px]' : 'left-12') : 'left-4',
             floating ? 'top-[9px] text-[11px] leading-none' : 'top-1/2 -translate-y-1/2 text-[14px]',
             error && 'text-[#D92D20]',
+            inlineLabel && value.length > 0 && 'opacity-0',
           )}
         >
           {label}
@@ -92,8 +96,9 @@ export function AuthField({
             onBlur?.(e);
           }}
           className={cn(
-            'absolute inset-0 z-0 w-full h-full !bg-transparent border-0 shadow-none ring-0 outline-none rounded-2xl text-[#131535] font-medium pt-[18px] pb-1',
-            icon ? 'pl-12' : 'pl-4',
+            'absolute inset-0 z-0 w-full h-full !bg-transparent border-0 shadow-none ring-0 outline-none rounded-2xl text-[#131535] font-medium',
+            inlineLabel ? 'py-0' : 'pt-[18px] pb-1',
+            icon ? (inlineLabel ? 'pl-[38px]' : 'pl-12') : 'pl-4',
             rightSlot ? 'pr-12' : 'pr-4',
             locked && 'text-[#131535]/60 pointer-events-none caret-transparent select-none',
           )}

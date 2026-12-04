@@ -16,6 +16,7 @@ import {
   DollarSign,
   Compass,
 } from 'lucide-react';
+import { useIsSeller } from '@/hooks/useUserGoals';
 
 export interface ItineraryFormData {
   destinations: string[];
@@ -84,9 +85,12 @@ export function CreateItinerarySheet({
   onClose,
   onSubmit,
   initialDestinations,
-  initialCreationType,
+  initialCreationType: initialCreationTypeProp,
 }: CreateItinerarySheetProps) {
   // Step 1: selection ('type') | Step 2: form ('form')
+  // Sem acesso de criador, só existe viagem pessoal: pula a escolha de tipo.
+  const isSeller = useIsSeller();
+  const initialCreationType: 'personal' | 'seller' | undefined = isSeller ? initialCreationTypeProp : 'personal';
   const [step, setStep] = useState<'type' | 'form'>(initialCreationType ? 'form' : 'type');
   const [creationType, setCreationType] = useState<'personal' | 'seller'>(initialCreationType || 'personal');
 

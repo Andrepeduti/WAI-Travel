@@ -3,6 +3,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Share2, Copy, Trash2, Pencil, LogOut, DollarSign } from 'lucide-react';
 import { shareItinerary } from '@/lib/shareItinerary';
 import { DeleteConfirmSheet } from './DeleteConfirmSheet';
+import { useIsSeller } from '@/hooks/useUserGoals';
 
 interface ItinerarySettingsSheetProps {
   open: boolean;
@@ -54,6 +55,8 @@ export function ItinerarySettingsSheet({
   const [isLocked, setIsLocked] = useState(isLockedProp);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  // Só criadores com acesso liberado podem publicar na loja WAI.
+  const isSeller = useIsSeller();
 
   if (!open) return null;
 
@@ -131,7 +134,7 @@ export function ItinerarySettingsSheet({
             </button>
 
             {/* 2. Publicar na loja WAI */}
-            {!isViewer && <button
+            {!isViewer && isSeller && <button
               onClick={() => {
                 onClose();
                 if (isPublic && onEditPublish) {

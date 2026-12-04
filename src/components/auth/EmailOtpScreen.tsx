@@ -1,6 +1,7 @@
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Loader2, Timer } from 'lucide-react';
+import { Loader2, Timer } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
@@ -95,7 +96,7 @@ export function EmailOtpScreen({ email, sendOnMount = false, onBack, onVerified 
           aria-label="Voltar"
           className="w-10 h-10 -ml-1 rounded-full flex items-center justify-center text-[#131535] active:bg-[#131535]/5"
         >
-          <ArrowLeft size={22} />
+          <CaretLeft size={22} />
         </button>
       </div>
 

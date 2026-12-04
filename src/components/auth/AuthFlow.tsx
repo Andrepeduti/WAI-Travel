@@ -1,6 +1,7 @@
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -20,6 +21,7 @@ interface AuthFlowProps {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PASSWORD_MIN = 6;
+const SIGNUP_PASSWORD_MIN = 8;
 
 export function AuthFlow({ onLoginSuccess, onSignupSuccess }: AuthFlowProps) {
   const [mode, setMode] = useState<Mode>('welcome');
@@ -94,7 +96,6 @@ export function AuthFlow({ onLoginSuccess, onSignupSuccess }: AuthFlowProps) {
               onEmailChange={setEmail}
               password={password}
               onPasswordChange={setPassword}
-              onBack={() => setMode('welcome')}
               onForgot={() => setMode('forgot')}
               onLoginSuccess={onLoginSuccess}
               onSignupSuccess={onSignupSuccess}
@@ -144,20 +145,22 @@ function AuthShell({
 }: {
   title: string;
   subtitle: string;
-  onBack: () => void;
+  onBack?: () => void;
   children: ReactNode;
 }) {
   return (
     <div className="flex flex-col w-full h-full bg-[#F0F0F0]">
       <div className="pt-[max(env(safe-area-inset-top),16px)] px-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Voltar"
-          className="w-10 h-10 -ml-1 rounded-full flex items-center justify-center text-[#131535] active:bg-[#131535]/5"
-        >
-          <ArrowLeft size={22} />
-        </button>
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Voltar"
+            className="w-10 h-10 -ml-1 rounded-full flex items-center justify-center text-[#131535] active:bg-[#131535]/5"
+          >
+            <CaretLeft size={22} />
+          </button>
+        )}
       </div>
 
       <div className="flex-1 min-h-0 flex flex-col justify-end px-6 pb-8">
@@ -173,7 +176,7 @@ function AuthShell({
             <h1 className="mt-4 text-[24px] leading-[1.15] font-bold tracking-[-0.02em] text-[#131535]">
               {title}
             </h1>
-            <p className="mt-1.5 text-[14px] leading-snug text-[#131535]/65">{subtitle}</p>
+            <p className="mt-1.5 text-[16px] leading-snug text-[#131535]/65">{subtitle}</p>
           </motion.div>
         </AnimatePresence>
       </div>
@@ -194,7 +197,6 @@ interface AuthScreenProps {
   onEmailChange: (v: string) => void;
   password: string;
   onPasswordChange: (v: string) => void;
-  onBack: () => void;
   onForgot: () => void;
   onLoginSuccess: () => void;
   onSignupSuccess: () => void;
@@ -211,7 +213,6 @@ function AuthScreen({
   onEmailChange,
   password,
   onPasswordChange,
-  onBack,
   onForgot,
   onLoginSuccess,
   onSignupSuccess,
@@ -222,12 +223,26 @@ function AuthScreen({
 }: AuthScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [touched, setTouched] = useState({ email: false, password: false });
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [touched, setTouched] = useState({ email: false, password: false, confirm: false });
 
   const isLogin = tab === 'login';
   const normalizedEmail = email.trim().toLowerCase();
   const emailValid = EMAIL_RE.test(normalizedEmail);
-  const passwordValid = password.length >= PASSWORD_MIN;
+  // No login só exige o mínimo antigo (contas existentes); no cadastro valem todos os requisitos.
+  const requirements = [
+    { label: `Mínimo de ${SIGNUP_PASSWORD_MIN} caracteres`, met: password.length >= SIGNUP_PASSWORD_MIN },
+    { label: 'Pelo menos uma letra', met: /[A-Za-z]/.test(password) },
+    { label: 'Pelo menos um número', met: /\d/.test(password) },
+  ];
+  const passwordValid = isLogin ? password.length >= PASSWORD_MIN : requirements.every((r) => r.met);
+  const confirmValid = isLogin || (confirmPassword.length > 0 && confirmPassword === password);
+  const confirmError =
+    !isLogin && touched.confirm && !confirmValid
+      ? confirmPassword.length === 0
+        ? 'Confirme sua senha.'
+        : 'As senhas não coincidem.'
+      : null;
 
   const emailError = touched.email
     ? normalizedEmail.length === 0
@@ -239,7 +254,9 @@ function AuthScreen({
   const passwordError = touched.password && !passwordValid
     ? password.length === 0
       ? 'Informe sua senha.'
-      : `A senha deve ter no mínimo ${PASSWORD_MIN} caracteres.`
+      : isLogin
+        ? `A senha deve ter no mínimo ${PASSWORD_MIN} caracteres.`
+        : 'A senha não atende aos requisitos.'
     : null;
 
   const handleLogin = async () => {
@@ -271,7 +288,7 @@ function AuthScreen({
     if (error) {
       const msg = error.message.toLowerCase();
       if (msg.includes('already')) {
-        toast.error('Este e-mail já está cadastrado. Tente entrar.');
+        toast.success('Este e-mail já está cadastrado. Tente entrar.');
         onTabChange('login');
       } else if (msg.includes('weak') || msg.includes('pwned') || msg.includes('compromised')) {
         toast.error('Essa senha não é segura. Escolha outra para continuar.');
@@ -285,7 +302,7 @@ function AuthScreen({
     }
     // Com confirmação ligada, e-mail já cadastrado volta como usuário "falso" sem identities.
     if (data.user && data.user.identities?.length === 0) {
-      toast.error('Este e-mail já está cadastrado. Tente entrar.');
+      toast.success('Este e-mail já está cadastrado. Tente entrar.');
       onTabChange('login');
       return;
     }
@@ -299,8 +316,8 @@ function AuthScreen({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setTouched({ email: true, password: true });
-    if (!emailValid || !passwordValid || submitting) return;
+    setTouched({ email: true, password: true, confirm: true });
+    if (!emailValid || !passwordValid || !confirmValid || submitting) return;
     setSubmitting(true);
     try {
       await (isLogin ? handleLogin() : handleSignup());
@@ -313,7 +330,6 @@ function AuthScreen({
     <AuthShell
       title={isLogin ? 'Entre sua conta WAI' : 'Crie sua conta WAI'}
       subtitle="Sua próxima viagem começa com o roteiro certo."
-      onBack={onBack}
     >
       {/* Tabs */}
       <div className="relative flex h-[46px] rounded-full bg-[#F5F5F5] p-1" role="tablist">
@@ -340,7 +356,7 @@ function AuthScreen({
         ))}
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-3">
+      <form onSubmit={handleSubmit} noValidate className="mt-6">
         <AuthField
           label="E-mail"
           required
@@ -354,6 +370,7 @@ function AuthScreen({
           icon={<Mail size={18} />}
           error={emailError}
         />
+        <div className="mt-4" />
         <AuthField
           label="Senha"
           required
@@ -377,8 +394,40 @@ function AuthScreen({
           }
         />
 
+        {!isLogin && (
+          <>
+            <ul className="mt-3 space-y-1 px-1" aria-label="Requisitos da senha">
+              {requirements.map((r) => (
+                <li
+                  key={r.label}
+                  className={cn(
+                    'flex items-center gap-2 text-[13px] transition-colors',
+                    r.met ? 'text-[#3F7D0B]' : 'text-[#131535]/60',
+                  )}
+                >
+                  {r.met ? <Check size={14} strokeWidth={3} /> : <span className="w-[14px] text-center">•</span>}
+                  {r.label}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4" />
+            <AuthField
+              label="Confirmar senha"
+              required
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onValueChange={setConfirmPassword}
+              onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+              icon={<Lock size={18} />}
+              valid={confirmValid}
+              error={confirmError}
+            />
+          </>
+        )}
+
         {isLogin && (
-          <div className="flex justify-end pt-1">
+          <div className="flex justify-end pt-1 mt-3">
             <button
               type="button"
               onClick={onForgot}
@@ -391,10 +440,10 @@ function AuthScreen({
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || (!isLogin && !(passwordValid && confirmValid))}
           className={cn(
-            'w-full h-14 rounded-full bg-[#9DCC36] text-[#0A0A0A] font-bold text-[16px] tracking-[-0.01em] transition-transform active:scale-[0.99] flex items-center justify-center gap-2',
-            isLogin ? 'mt-3' : 'mt-5',
+            'w-full h-14 rounded-full bg-[#9DCC36] text-[#0A0A0A] font-bold text-[16px] tracking-[-0.01em] transition-all active:scale-[0.99] flex items-center justify-center gap-2 disabled:bg-[#E5E5E5] disabled:text-[#131535]/40 disabled:active:scale-100',
+            'mt-6',
           )}
         >
           {submitting && <Loader2 size={16} className="animate-spin" />}
@@ -425,7 +474,9 @@ function AuthScreen({
       </div>
 
       <p className="mt-6 text-center text-[12px] leading-relaxed text-[#131535]/65">
-        Ao continuar, você concorda com a <span className="text-[#1D6FEA]">Política de Privacidade</span> e os{' '}
+        Ao continuar, você concorda com a
+        <br />
+        <span className="text-[#1D6FEA]">Política de Privacidade</span> e os{' '}
         <span className="text-[#1D6FEA]">Termos de Uso</span>.
       </p>
     </AuthShell>
