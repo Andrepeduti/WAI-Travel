@@ -33,7 +33,7 @@ const CreatorDashboardScreen = lazy(() => import('@/components/screens/CreatorDa
 const FriendProfileScreen = lazy(() => import('@/components/screens/FriendProfileScreen').then(m => ({ default: m.FriendProfileScreen })));
 const CreatorProgramScreen = lazy(() => import('@/components/screens/CreatorProgramScreen').then(m => ({ default: m.CreatorProgramScreen })));
 const AchievementsScreen = lazy(() => import('@/components/screens/AchievementsScreen').then(m => ({ default: m.AchievementsScreen })));
-const SalesSummaryScreen = lazy(() => import('@/components/screens/SalesSummaryScreen').then(m => ({ default: m.SalesSummaryScreen })));
+const ItinerarySalesDetailScreen = lazy(() => import('@/components/screens/ItinerarySalesDetailScreen').then(m => ({ default: m.ItinerarySalesDetailScreen })));
 const SearchScreen = lazy(() => import('@/components/screens/SearchScreen').then(m => ({ default: m.SearchScreen })));
 const DestinationItinerariesScreen = lazy(() => import('@/components/screens/DestinationItinerariesScreen').then(m => ({ default: m.DestinationItinerariesScreen })));
 const ChatScreen = lazy(() => import('@/components/screens/ChatScreen').then(m => ({ default: m.ChatScreen })));
@@ -147,6 +147,14 @@ const Index = () => {
   // com o formulário pendente). Planejador/explorador não veem a aba.
   const { status: creatorStatus, loading: creatorStatusLoading } = useCreatorStatus();
   const showStoreTab = creatorStatus !== 'none';
+  // Navbar e animação de entrada da Home esperam o status de criador (senão "Minha loja" surge
+  // sozinha segundos depois). Se a rede travar, libera após 3 s.
+  const [statusGateExpired, setStatusGateExpired] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setStatusGateExpired(true), 3000);
+    return () => window.clearTimeout(t);
+  }, []);
+  const navReady = !creatorStatusLoading || statusGateExpired;
   useEffect(() => {
     if (!creatorStatusLoading && creatorStatus === 'none' && activeTab === 'store') setActiveTab('home');
   }, [creatorStatusLoading, creatorStatus, activeTab]);
@@ -306,6 +314,7 @@ const Index = () => {
   const [showTripReminders, setShowTripReminders] = useState(false);
   const [showPromoDetail, setShowPromoDetail] = useState(false);
   const [navigatedFromNotifications, setNavigatedFromNotifications] = useState(false);
+  const [salesFromStore, setSalesFromStore] = useState(false);
   const [navigatedFromFriendProfile, setNavigatedFromFriendProfile] = useState(false);
   const [navigatedFromStandaloneProfile, setNavigatedFromStandaloneProfile] = useState(false);
   const [navigatedFromPurchases, setNavigatedFromPurchases] = useState(false);
@@ -1096,8 +1105,12 @@ const Index = () => {
     return (
       <div className="min-h-screen bg-background w-full">
         <div className="w-full bg-background min-h-screen overflow-x-clip">
-          <SalesSummaryScreen onBack={wrapBack(() => {
-            if (navigatedFromNotifications) {
+          <ItinerarySalesDetailScreen onBack={wrapBack(() => {
+            if (salesFromStore) {
+              setSalesFromStore(false);
+              setProfileSubScreen('main');
+              setActiveTab('store');
+            } else if (navigatedFromNotifications) {
               setNavigatedFromNotifications(false);
               setProfileSubScreen('main');
               setShowNotifications(true);
@@ -1808,6 +1821,7 @@ const Index = () => {
     <div className="min-h-screen bg-background w-full relative overflow-x-clip">
       {activeTab === 'home' && (
         <HomeScreen
+          entranceHold={!navReady}
           onRecommendedItineraryClick={openRecommendedItinerary}
           onSeeAllItineraries={(title, items) => setItineraryList({ title, items: items.map(toItineraryListItem) })}
           onSearchSubmit={(query) => handleSearchOpen(undefined, query)}
@@ -1837,7 +1851,7 @@ const Index = () => {
             onUserItineraryClick={handleUserItineraryClick}
             onUserPublicItineraryClick={(it) => setCreatorDashboardItinerary(it)}
             onCreateItinerary={(type) => tryOpenItinerarySheet(type)}
-            onOpenPanel={() => { setActiveTab('home'); setProfileSubScreen('sales'); }}
+            onOpenPanel={() => { setSalesFromStore(true); setProfileSubScreen('sales'); }}
           />
         </Suspense>
       )}
@@ -1863,6 +1877,7 @@ const Index = () => {
         activeTab={activeTab === 'home' && profileSubScreen !== 'main' ? 'profile' : activeTab}
         onTabChange={handleTabChange}
         showStore={showStoreTab}
+        ready={navReady}
       />
 
       <CreateBottomSheet

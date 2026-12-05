@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { OnboardingFlow, type OnboardingData } from '@/components/auth/OnboardingFlow';
 import { OnboardingLoading } from '@/components/auth/OnboardingLoading';
-import { CreatorDone, CreatorIntro, CreatorTransition } from '@/components/auth/CreatorOnboarding';
+import { CreatorDone, CreatorIntro } from '@/components/auth/CreatorOnboarding';
+import { TransitionsPreview } from '@/components/auth/TransitionsPreview';
+import { useCircleTransition } from '@/components/auth/CircleTransition';
 import { CreatorProfileFlow } from '@/components/auth/CreatorProfileFlow';
 import { saveCreatorApplication, type CreatorApplicationInput } from '@/lib/creatorApplicationApi';
 import { useAuth } from '@/contexts/AuthContext';
@@ -20,6 +22,10 @@ type Phase =
   | 'creator-done'
   | 'finishing';
 
+/** Cores dos círculos de transição (verde da marca e azul-marinho da tela final). */
+const GREEN = '#9DCC36';
+const NAVY = '#131535';
+
 /** Passo (índice) da tela de @, para onde voltamos se o @ escolhido já estiver em uso. */
 const USERNAME_STEP = 1;
 
@@ -31,7 +37,7 @@ const OnboardingPageContent = () => {
   const [usernameError, setUsernameError] = useState<string | null>(null);
   const [resumeStep, setResumeStep] = useState(0);
   const targetRef = useRef('/');
-  const savePromiseRef = useRef<Promise<boolean> | null>(null);
+  const { overlay, run: runCircle } = useCircleTransition();
 
   // Precisa estar autenticado (e-mail confirmado) para estar aqui.
   useEffect(() => {
@@ -128,9 +134,14 @@ const OnboardingPageContent = () => {
     setPendingData(data);
     setUsernameError(null);
     if (data.goals.includes(SELL_GOAL_ID)) {
-      // Criador: só a tela de transição do perfil de criador; o perfil é salvo por trás.
-      savePromiseRef.current = saveProfile(data);
+      // Criador: círculo verde cobre o formulário e revela a intro de criador; o perfil é salvo por trás.
+      // A fase 'creator-transition' mantém o formulário na tela (e o guard de onboarding quieto).
       setPhase('creator-transition');
+      void runCircle({
+        color: GREEN,
+        ready: saveProfile(data),
+        swap: () => setPhase('creator-intro'),
+      });
     } else {
       // Demais: tela do avião e depois home.
       setPhase('saving');
@@ -151,23 +162,19 @@ const OnboardingPageContent = () => {
     navigate(targetRef.current, { replace: true });
   }, [navigate, refreshOnboardingStatus]);
 
-  const handleTransitionDone = useCallback(async () => {
-    const ok = await savePromiseRef.current;
-    if (ok) setPhase('creator-intro');
-  }, []);
-
   /** Salva as respostas do criador. O botão do formulário mostra o loading enquanto isso roda. */
   const handleCreatorSubmit = useCallback(
     async (data: CreatorApplicationInput): Promise<boolean> => {
       if (!session) return false;
       if (await saveCreatorApplication(session.user.id, data)) {
-        setPhase('creator-done');
+        // Círculo azul-marinho cobre o formulário e revela a tela de "Tudo pronto".
+        void runCircle({ color: NAVY, swap: () => setPhase('creator-done') });
         return true;
       }
       toast.error('Não foi possível enviar suas respostas. Tente novamente.');
       return false;
     },
-    [session],
+    [session, runCircle],
   );
 
   return (
@@ -178,7 +185,7 @@ const OnboardingPageContent = () => {
           <OnboardingLoading onComplete={goHome} />
         )}
 
-        {phase === 'flow' && (
+        {(phase === 'flow' || phase === 'creator-transition') && (
           <OnboardingFlow
             email={session?.user?.email ?? ''}
             onComplete={handleComplete}
@@ -189,9 +196,6 @@ const OnboardingPageContent = () => {
         )}
 
         <AnimatePresence mode="wait">
-          {phase === 'creator-transition' && (
-            <CreatorTransition key="creator-transition" onDone={handleTransitionDone} />
-          )}
           {phase === 'creator-intro' && (
             <CreatorIntro
               key="creator-intro"
@@ -210,6 +214,8 @@ const OnboardingPageContent = () => {
             <CreatorDone key="creator-done" name={pendingData?.name ?? ''} onContinue={goHome} />
           )}
         </AnimatePresence>
+
+        {overlay}
       </div>
     </div>
   );
@@ -217,18 +223,12 @@ const OnboardingPageContent = () => {
 
 /**
  * Só em desenvolvimento, sem login e sem salvar nada, repetindo em loop:
- * /onboarding?preview=loading (avião) e /onboarding?preview=creator-transition (logo WAI).
+ * /onboarding?preview=loading (avião), creator-intro, creator-form, creator-done e transitions (as duas transições em loop).
  */
 const OnboardingPage = () => {
   const [loop, setLoop] = useState(0);
   const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('preview') : null;
-  if (preview === 'creator-transition') {
-    return (
-      <div className="fixed inset-0 bg-background">
-        <CreatorTransition key={loop} onDone={() => setLoop((n) => n + 1)} />
-      </div>
-    );
-  }
+  if (preview === 'transitions') return <TransitionsPreview />;
   if (preview === 'creator-intro') {
     return (
       <div className="fixed inset-0 bg-background">

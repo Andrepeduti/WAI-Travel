@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useNotifications } from '@/hooks/use-notifications';
 import { useHomeModules } from '@/hooks/use-home-modules';
@@ -10,6 +11,8 @@ import type { PublicItinerarySearchRow, UserItinerary } from '@/lib/itinerariesA
 import type { HomeModule } from '@/lib/homeModules';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { HomeCategories } from '@/components/home/HomeCategories';
+import { HomeEntrance } from '@/components/home/HomeEntrance';
+import { consumeHomeEntrance } from '@/lib/homeEntrance';
 import { OngoingTripSection } from '@/components/home/OngoingTripSection';
 import { CompletedTripSection } from '@/components/home/CompletedTripSection';
 import { NextTripSection } from '@/components/home/NextTripSection';
@@ -43,6 +46,8 @@ interface HomeScreenProps {
   onSeeAllMySales?: () => void;
   /** "Impulsionar venda" do roteiro centralizado no carrossel de "Seus roteiros à venda". */
   onBoostListing?: (itineraryId: string) => void;
+  /** Segura a animação de entrada (pós-login) até a navbar saber quais itens mostrar. */
+  entranceHold?: boolean;
 }
 
 // "Seus roteiros à venda" (com "Impulsionar venda") ainda não faz parte do produto — oculto provisoriamente.
@@ -68,6 +73,7 @@ export function HomeScreen({
   onMySalesListingClick,
   onSeeAllMySales,
   onBoostListing,
+  entranceHold = false,
 }: HomeScreenProps) {
   const { user: currentUser, loading: currentUserLoading } = useCurrentUser();
   const { unreadCount } = useNotifications();
@@ -76,6 +82,9 @@ export function HomeScreen({
   const { creators, loading: creatorsLoading } = useTopCreators(10);
   const { modules, loading: modulesLoading } = useHomeModules();
   const { listings: mySalesListings } = useMySalesListings();
+
+  // Vem de um login recém-concluído? Então os blocos entram em sequência (uma vez só).
+  const [animateEntrance] = useState(consumeHomeEntrance);
 
   const firstName = currentUser.name ? currentUser.name.split(' ')[0] : 'Viajante';
 
@@ -111,19 +120,23 @@ export function HomeScreen({
 
   return (
     <div className="min-h-[100dvh] w-full max-w-full overflow-x-hidden bg-[#F2F2F2] pb-[120px]">
-      <HomeHeader
-        firstName={firstName}
-        loading={currentUserLoading}
-        hasUnreadNotifications={unreadCount > 0}
-        onNotificationsClick={onNotificationsClick}
-        onFavoritesClick={onFavoritesClick}
-        onSearchSubmit={onSearchSubmit}
-      />
+      <HomeEntrance enabled={animateEntrance} hold={entranceHold} delay={0.1} y={16}>
+        <HomeHeader
+          firstName={firstName}
+          loading={currentUserLoading}
+          hasUnreadNotifications={unreadCount > 0}
+          onNotificationsClick={onNotificationsClick}
+          onFavoritesClick={onFavoritesClick}
+          onSearchSubmit={onSearchSubmit}
+        />
+      </HomeEntrance>
 
-      <HomeCategories onCategoryClick={onCategoryClick} />
+      <HomeEntrance enabled={animateEntrance} hold={entranceHold} delay={0.25} y={12}>
+        <HomeCategories onCategoryClick={onCategoryClick} />
+      </HomeEntrance>
 
       {/* Seções com carrossel sangram à direita (sem padding direito) */}
-      <main className="flex flex-col gap-8 pl-4 py-4">
+      <HomeEntrance tag="main" enabled={animateEntrance} hold={entranceHold} delay={0.4} x={40} className="flex flex-col gap-8 pl-4 py-4">
         {/* Módulos voláteis (máx. 2, ordem de prioridade — ver lib/homeModules) */}
         {!modulesLoading && modules.map(renderModule)}
 
@@ -158,7 +171,7 @@ export function HomeScreen({
           onCreatorClick={onCreatorClick}
           onSeeAll={onSeeAllCreators}
         />
-      </main>
+      </HomeEntrance>
     </div>
   );
 }

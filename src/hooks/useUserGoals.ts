@@ -8,10 +8,14 @@ export const CREATOR_ACCESS_QUERY_KEY = 'creator-access';
 
 /** Objetivos escolhidos no onboarding (profiles.goals): organize | discover | sell. */
 export function useUserGoals() {
+  return useUserGoalsQuery().goals;
+}
+
+function useUserGoalsQuery(): { goals: string[]; loading: boolean } {
   const { user } = useAuth();
   const userId = user?.id ?? null;
 
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: [USER_GOALS_QUERY_KEY, userId],
     enabled: !!userId,
     staleTime: 5 * 60 * 1000,
@@ -26,7 +30,7 @@ export function useUserGoals() {
     },
   });
 
-  return data ?? [];
+  return { goals: data ?? [], loading: !!userId && isLoading };
 }
 
 /**
@@ -41,7 +45,7 @@ export type CreatorStatus = 'none' | 'needs-form' | 'waitlist' | 'approved';
 export function useCreatorStatus(): { status: CreatorStatus; loading: boolean } {
   const { user } = useAuth();
   const userId = user?.id ?? null;
-  const goals = useUserGoals();
+  const { goals, loading: goalsLoading } = useUserGoalsQuery();
 
   const { data, isLoading } = useQuery({
     queryKey: [CREATOR_ACCESS_QUERY_KEY, userId],
@@ -62,7 +66,8 @@ export function useCreatorStatus(): { status: CreatorStatus; loading: boolean } 
   if (data?.enabled) status = 'approved';
   else if (goals.includes(SELL_GOAL_ID)) status = data?.hasApplication ? 'waitlist' : 'needs-form';
 
-  return { status, loading: !!userId && isLoading };
+  // Só está pronto quando os objetivos e o acesso de criador chegaram (senão o status oscila).
+  return { status, loading: goalsLoading || (!!userId && isLoading) };
 }
 
 /** Vendedor = criador com acesso liberado. Só ele cria/publica roteiros na loja WAI. */

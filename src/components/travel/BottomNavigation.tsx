@@ -9,6 +9,8 @@ interface BottomNavigationProps {
   onTabChange: (tab: TabType) => void;
   /** Mostra o item "Minha loja" (usuários que querem publicar e vender roteiros). */
   showStore?: boolean;
+  /** false = escondida (ainda não sabemos quais itens mostrar); entra em fade quando fica true. */
+  ready?: boolean;
 }
 
 const navItems: {
@@ -46,7 +48,7 @@ const navItems: {
   },
 ];
 
-export function BottomNavigation({ activeTab, onTabChange, showStore = false }: BottomNavigationProps) {
+export function BottomNavigation({ activeTab, onTabChange, showStore = false, ready = true }: BottomNavigationProps) {
   const visibleItems = showStore ? navItems : navItems.filter((item) => item.id !== 'store');
 
   useEffect(() => {
@@ -58,12 +60,16 @@ export function BottomNavigation({ activeTab, onTabChange, showStore = false }: 
   }, []);
 
   return (
-    <nav
+    <motion.nav
       className="fixed bottom-[29px] left-1/2 -translate-x-1/2 z-40 w-[358px] max-w-[calc(100vw-32px)] pointer-events-none"
+      initial={{ opacity: ready ? 1 : 0 }}
+      animate={{ opacity: ready ? 1 : 0 }}
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+      aria-hidden={!ready}
     >
       <LayoutGroup id="bottom-navigation-group">
         <div
-          className="flex flex-row justify-between items-center pointer-events-auto bg-[#FFFFFF] w-[358px] max-w-full h-[64px] px-[12px] py-[8px]"
+          className={`flex flex-row justify-between items-center ${ready ? 'pointer-events-auto' : ''} bg-[#FFFFFF] w-[358px] max-w-full h-[64px] px-[12px] py-[8px]`}
           style={{
             boxShadow: '0px 8px 24px rgba(29, 41, 57, 0.121569)',
             borderRadius: '32px',
@@ -111,6 +117,6 @@ export function BottomNavigation({ activeTab, onTabChange, showStore = false }: 
           })}
         </div>
       </LayoutGroup>
-    </nav>
+    </motion.nav>
   );
 }
