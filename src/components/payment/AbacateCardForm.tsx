@@ -21,6 +21,86 @@ type AbacatePayCheckout = {
   readonly canTokenize?: boolean;
 };
 
+/**
+ * Visual dos inputs do app (Field do checkout): caixa #F6F6F6, cantos 12px, padding 16px,
+ * rótulo 12px cinza com asterisco vermelho dentro da caixa e valor 14px #141530 em Urbanist.
+ */
+const FONT_URL = 'https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap';
+const FONT_FAMILY = 'Urbanist, system-ui, sans-serif';
+const COLORS = { box: '#F6F6F6', label: '#7F7F7F', text: '#141530', placeholder: '#646464', error: '#D00004' };
+
+/**
+ * Produção: os campos ficam no iframe do provedor (Evervault, via Rinne) e só aceitam estilo
+ * pelo tema. `styles` estende o preset "clean" com o visual dos inputs do app.
+ */
+const CARD_THEME = {
+  fonts: [FONT_URL],
+  styles: {
+    body: { fontFamily: FONT_FAMILY, color: COLORS.text },
+    fieldset: { gap: '16px' },
+    '.field': {
+      background: COLORS.box,
+      border: `1px solid ${COLORS.box}`,
+      borderRadius: '12px',
+      padding: '16px',
+      gap: '4px',
+      boxShadow: 'none',
+    },
+    '.field:focus-within': { borderColor: COLORS.box, boxShadow: 'none' },
+    '.field[ev-valid="false"]': { borderColor: COLORS.error },
+    '.field label': {
+      fontFamily: FONT_FAMILY,
+      fontSize: '12px',
+      fontWeight: '500',
+      lineHeight: '16px',
+      color: COLORS.label,
+      margin: '0',
+    },
+    '.field label::after': { content: '"*"', color: COLORS.error },
+    '.field input': {
+      fontFamily: FONT_FAMILY,
+      fontSize: '14px',
+      fontWeight: '500',
+      lineHeight: '16px',
+      height: '16px',
+      color: COLORS.text,
+      background: 'transparent',
+      border: 'none',
+      borderRadius: '0',
+      padding: '0',
+      boxShadow: 'none',
+      outline: 'none',
+    },
+    '.field input:focus': { border: 'none', boxShadow: 'none', outline: 'none' },
+    '.field input::placeholder': { color: COLORS.placeholder },
+    '.field .error': { fontSize: '12px', color: COLORS.error },
+  },
+};
+
+/**
+ * Modo teste (devMock): o abacatepay.js desenha inputs comuns no nosso DOM, com estilo inline.
+ * Estas regras (escopadas ao host) sobrescrevem esse estilo com o mesmo visual. Em produção o
+ * host só contém o iframe, então nada aqui o afeta.
+ */
+const DEV_MOCK_CSS = `
+.abacate-card-host div:has(> label) { gap: 16px !important; font-family: inherit !important; color: ${COLORS.text} !important; }
+.abacate-card-host label {
+  display: grid !important; grid-template-columns: auto 1fr; row-gap: 4px; min-width: 0;
+  background: ${COLORS.box}; border: 1px solid ${COLORS.box}; border-radius: 12px; padding: 16px;
+  font-size: 12px; font-weight: 500; line-height: 16px; color: ${COLORS.label};
+}
+.abacate-card-host label::after { content: '*'; color: ${COLORS.error}; justify-self: start; }
+.abacate-card-host label > input {
+  grid-column: 1 / -1; grid-row: 2;
+  width: 100% !important; height: 16px !important; margin: 0 !important; padding: 0 !important;
+  border: 0 !important; border-radius: 0 !important; background: transparent !important; outline: none;
+  font-family: inherit !important; font-size: 14px !important; font-weight: 500 !important; line-height: 16px !important;
+  color: ${COLORS.text} !important;
+}
+.abacate-card-host label > input::placeholder { color: ${COLORS.placeholder}; }
+.abacate-card-host p { color: ${COLORS.label} !important; font-family: inherit !important; }
+`;
+
 let scriptPromise: Promise<void> | null = null;
 function loadScript(): Promise<void> {
   if ((window as any).AbacatePay) return Promise.resolve();
@@ -96,6 +176,7 @@ export const AbacateCardForm = forwardRef<AbacateCardFormHandle, Props>(function
           publicKey: PUBLIC_KEY,
           amount: amountCents,
           locale: 'pt',
+          theme: CARD_THEME,
           onCardChange: (s: { canTokenize?: boolean }) => onReadyRef.current(!!s.canTokenize),
         });
         checkoutRef.current = checkout;
@@ -131,7 +212,8 @@ export const AbacateCardForm = forwardRef<AbacateCardFormHandle, Props>(function
           Não foi possível carregar o formulário do cartão. Verifique sua conexão e tente novamente.
         </p>
       )}
-      <div ref={hostRef} />
+      <style>{DEV_MOCK_CSS}</style>
+      <div ref={hostRef} className="abacate-card-host" />
     </div>
   );
 });

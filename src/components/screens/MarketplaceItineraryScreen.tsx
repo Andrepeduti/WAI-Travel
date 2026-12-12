@@ -124,6 +124,8 @@ export interface MarketplaceItineraryScreenProps {
   ) => void;
   /** Abre o checkout automaticamente ao montar (usado ao retomar uma compra interrompida). */
   autoOpenCheckout?: boolean;
+  /** Voltar do checkout sai da tela (ex.: "Pagar agora" do Histórico volta ao histórico). */
+  exitOnCheckoutBack?: boolean;
 }
 
 /**
@@ -134,7 +136,7 @@ export interface MarketplaceItineraryScreenProps {
  * Exibe: criador, avaliações, curtidas, descrição, tags, dia-a-dia com lock,
  * locais incluídos, reviews e botão de compra.
  */
-export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchasedItinerary, onViewCreator, authorOverride, authorImageOverride, datasetOverride, isOwner = false, onManageItinerary, onViewSalesDashboard, onUnpublish, onDeleteItinerary, onOpenChat, autoOpenCheckout }: MarketplaceItineraryScreenProps) {
+export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchasedItinerary, onViewCreator, authorOverride, authorImageOverride, datasetOverride, isOwner = false, onManageItinerary, onViewSalesDashboard, onUnpublish, onDeleteItinerary, onOpenChat, autoOpenCheckout, exitOnCheckoutBack = false }: MarketplaceItineraryScreenProps) {
 
   const idStr = String(itineraryId);
   const { user } = useAuth();
@@ -427,6 +429,14 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
   }, [itineraryData, isLoadingItinerary]);
 
   if (isLoadingItinerary || !visualsReady) {
+    // Indo direto ao checkout: o mesmo loading em tela cheia dele, sem piscar o detalhe.
+    if (autoOpenCheckout) {
+      return (
+        <div className="min-h-[100dvh] bg-[#F2F2F2] flex items-center justify-center" role="status" aria-label="Carregando">
+          <div className="w-8 h-8 border-[3px] border-[#9DCC36] border-t-transparent rounded-full animate-spin" />
+        </div>
+      );
+    }
     return <MarketplaceSkeleton />;
   }
 
@@ -447,7 +457,7 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
     return (
       <CheckoutScreen
         itinerary={itineraryData}
-        onBack={() => setShowCheckout(false)}
+        onBack={() => (exitOnCheckoutBack ? onBack() : setShowCheckout(false))}
         onPaid={async (r) => {
           setReceipt(r);
           setShowCheckout(false);

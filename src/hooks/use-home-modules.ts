@@ -4,7 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMyItineraries } from '@/hooks/use-my-itineraries';
 import { ITINERARIES_CHANGED_EVENT, listPublicItineraries } from '@/lib/itinerariesApi';
-import { PURCHASES_CHANGED_EVENT } from '@/lib/purchasesApi';
+import { PURCHASES_CHANGED_EVENT, getUserPurchases, type PurchasedItineraryView } from '@/lib/purchasesApi';
 import {
   HOME_MODULES_CHANGED_EVENT,
   listFeedbackItineraryIds,
@@ -17,6 +17,7 @@ import { resolveHomeModules, type HomeModule } from '@/lib/homeModules';
 const QUERY_KEY = 'home-trip-flags';
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_MAP = new Map();
+const EMPTY_PURCHASES: PurchasedItineraryView[] = [];
 
 /**
  * Reúne tudo que os módulos voláteis da Home precisam e aplica as regras
@@ -71,6 +72,14 @@ export function useHomeModules(): { modules: HomeModule[]; loading: boolean } {
     },
   });
 
+  // Histórico de compras (mesma chave da tela "Histórico de compras"): compras concluídas saem de
+  // "Finalize sua compra" e, sem avaliação, viram "Avalie sua compra".
+  const { data: purchases, isLoading: purchasesLoading } = useQuery({
+    queryKey: ['user-purchases'],
+    queryFn: getUserPurchases,
+    enabled: !!userId,
+  });
+
   // Mesma chave da tela de destinos: compartilha o cache dos roteiros à venda.
   const { data: publicItineraries } = useQuery({
     queryKey: ['public-itineraries'],
@@ -96,7 +105,13 @@ export function useHomeModules(): { modules: HomeModule[]; loading: boolean } {
     const invalidate = () => queryClient.invalidateQueries({ queryKey: [QUERY_KEY] });
     const events = [ITINERARIES_CHANGED_EVENT, PURCHASES_CHANGED_EVENT, HOME_MODULES_CHANGED_EVENT];
     events.forEach((e) => window.addEventListener(e, invalidate));
-    return () => events.forEach((e) => window.removeEventListener(e, invalidate));
+    // Compra concluída/cancelada ou avaliação enviada: atualiza o histórico usado pela Home.
+    const invalidatePurchases = () => queryClient.invalidateQueries({ queryKey: ['user-purchases'] });
+    window.addEventListener(PURCHASES_CHANGED_EVENT, invalidatePurchases);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, invalidate));
+      window.removeEventListener(PURCHASES_CHANGED_EVENT, invalidatePurchases);
+    };
   }, [queryClient]);
 
   const modules = useMemo(
@@ -108,15 +123,16 @@ export function useHomeModules(): { modules: HomeModule[]; loading: boolean } {
       impressions: flags?.impressions ?? EMPTY_MAP,
       feedbackItineraryIds: flags?.feedback ?? EMPTY_SET,
       pendingCheckouts: flags?.checkouts ?? [],
+      purchases: purchases ?? EMPTY_PURCHASES,
       recentlyViewed,
       activeListings,
     }),
-    [itineraries, userId, flags, recentlyViewed, activeListings],
+    [itineraries, userId, flags, purchases, recentlyViewed, activeListings],
   );
 
-  // Sem os flags (carregando ou com erro) não dá para saber o que está à venda/completo:
-  // não exibe módulos, para nunca mostrar um roteiro no módulo errado.
-  const loading = itinerariesLoading || (!!userId && (flagsLoading || !flags));
+  // Sem os flags/compras (carregando ou com erro) não dá para saber o que está à venda/completo/
+  // comprado: não exibe módulos, para nunca mostrar um roteiro no módulo errado.
+  const loading = itinerariesLoading || (!!userId && (flagsLoading || !flags || purchasesLoading));
 
   return { modules, loading };
 }

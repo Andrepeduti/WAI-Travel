@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Smartphone, CheckCircle2, Clock } from 'lucide-react';
-import { Icon } from '@/components/ui/Icon';
+import { Clock } from '@phosphor-icons/react/dist/csr/Clock';
+import { Copy } from '@phosphor-icons/react/dist/csr/Copy';
+import { Check } from '@phosphor-icons/react/dist/csr/Check';
+import pixLogo from '@/assets/payment/pix-logo-color.svg';
 import { BackButton } from '@/components/ui/BackButton';
 import {
   formatCents,
@@ -19,25 +21,21 @@ interface PixPaymentScreenProps {
   onPaid: (receipt: PaymentReceipt) => void;
 }
 
-const STEPS = [
-  { icon: Smartphone, title: 'Acesse seu banco', desc: 'Abra o app do seu banco e escolha a opção Pix Copia e Cola.' },
-  { icon: CheckCircle2, title: 'Confirme o pagamento', desc: 'Cole o código, confira os dados e confirme a transação.' },
-  { icon: Clock, title: 'Aguarde a confirmação', desc: 'Após a confirmação do pagamento, sua compra será confirmada.' },
-];
-
-function formatDeadline(iso: string) {
-  const d = new Date(iso);
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}/${mm} às ${hh}:${mi}`;
+/** mm:ss do tempo restante. */
+function formatRemaining(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const mm = String(Math.floor(total / 60)).padStart(2, '0');
+  const ss = String(total % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
 }
 
-/** "Aguardando pagamento" do Pix: QR Code + copia e cola, confirmação via webhook. */
+/** "Aguardando pagamento" do Pix (Figma "Pix - Awaiting payment"): copia e cola, confirmação via webhook. */
 export function PixPaymentScreen({ itineraryId, couponCode, onBack, onExpired, onPaid }: PixPaymentScreenProps) {
   const [charge, setCharge] = useState<PixCharge | null>(null);
   const [copied, setCopied] = useState(false);
+  // Momento em que o código chegou: base da barra de tempo (o servidor só manda o limite).
+  const [startedAt, setStartedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   // Uma única cobrança por abertura da tela (o StrictMode monta o efeito duas vezes em dev).
   const chargeRequest = useRef<Promise<PixCharge> | null>(null);
 
@@ -50,6 +48,7 @@ export function PixPaymentScreen({ itineraryId, couponCode, onBack, onExpired, o
       .then(async (c) => {
         if (cancelled) return;
         setCharge(c);
+        setStartedAt(Date.now());
         const receipt = await waitForPayment(c.saleId, controller.signal);
         if (!cancelled) onPaid(receipt);
       })
@@ -74,77 +73,109 @@ export function PixPaymentScreen({ itineraryId, couponCode, onBack, onExpired, o
     return () => clearTimeout(t);
   }, [charge, onExpired]);
 
+  // Relógio da contagem regressiva.
+  useEffect(() => {
+    if (!charge) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [charge]);
+
   const handleCopy = useCallback(() => {
     if (!charge) return;
     navigator.clipboard.writeText(charge.code).then(() => {
       setCopied(true);
+      toast.success('Código Pix copiado');
       setTimeout(() => setCopied(false), 2500);
     });
   }, [charge]);
 
+  // Loading em tela cheia até o código chegar: a tela abre já com tudo preenchido.
+  if (!charge) {
+    return (
+      <div className="min-h-[100dvh] bg-[#F2F2F2] flex items-center justify-center" role="status" aria-label="Gerando código Pix">
+        <div className="w-8 h-8 border-[3px] border-[#9DCC36] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  const expiresAt = new Date(charge.expiresAt).getTime();
+  const remainingMs = Math.max(0, expiresAt - now);
+  const totalMs = Math.max(1, expiresAt - startedAt);
+  const progress = Math.min(1, remainingMs / totalMs);
+
   return (
     <div className="min-h-[100dvh] bg-[#F2F2F2] flex flex-col">
-      <header className="px-4 pb-1">
-        <div style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
+      <header className="sticky top-0 z-20 bg-[#F2F2F2] px-4 pb-3">
+        <div className="flex items-center gap-2" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
           <BackButton onClick={onBack} />
+          <h1 className="text-base font-semibold text-[#141530] my-0">Pagamento via PIX</h1>
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-10">
-        <Icon name="schedule" size={36} style={{ color: '#1A1C40' }} />
-        <h2 className="text-[22px] font-bold text-foreground mt-4 mb-1">Aguardando pagamento</h2>
-        <p className="text-sm text-muted-foreground mb-5">Pague via Pix para confirmar sua compra.</p>
-
-        <div className="grid grid-cols-2 gap-3 mb-3">
-          <div className="rounded-2xl bg-white p-4">
-            <p className="text-xs text-muted-foreground mb-1">Valor</p>
-            <p className="text-[15px] font-medium text-foreground">{charge ? formatCents(charge.totalCents) : '—'}</p>
-          </div>
-          <div className="rounded-2xl bg-white p-4">
-            <p className="text-xs text-muted-foreground mb-1">Pague até</p>
-            <p className="text-[15px] font-medium text-foreground">{charge ? formatDeadline(charge.expiresAt) : '—'}</p>
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-36 flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
+          <Clock size={40} color="#141530" aria-hidden="true" />
+          <div className="flex flex-col gap-2">
+            <h2 className="text-[24px] font-semibold text-black my-0">Aguardando pagamento</h2>
+            <p className="text-[14px] font-medium text-[#646464] my-0">Copie o código e pague no app do seu banco.</p>
           </div>
         </div>
 
-        {charge?.qrImage && (
-          <div className="rounded-2xl bg-white p-4 mb-3 flex justify-center">
-            <img src={charge.qrImage} alt="QR Code do Pix" className="w-48 h-48" />
+        <div className="flex flex-col gap-4">
+          {/* Tempo para pagar */}
+          <div className="rounded-2xl bg-white p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[14px] font-medium text-[#646464]">O código expira em</span>
+              <span className="text-[14px] font-bold text-[#141530] tabular-nums">{formatRemaining(remainingMs)}</span>
+            </div>
+            <div
+              className="h-2 rounded-lg bg-[#F2F2F2] overflow-hidden"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress * 100)}
+            >
+              <div className="h-full rounded-lg bg-[#9DCC36] transition-[width] duration-1000 ease-linear" style={{ width: `${progress * 100}%` }} />
+            </div>
+            <p className="text-xs text-[#646464] my-0">Depois desse tempo, gere um novo código para pagar.</p>
           </div>
-        )}
 
-        <button
-          onClick={handleCopy}
-          disabled={!charge}
-          className="w-full rounded-2xl bg-white p-4 flex items-center gap-3 mb-3 active:scale-[0.99] transition-transform text-left"
-        >
-          <Icon name="pix" size={22} style={{ color: '#32BCAD' }} />
-          <span className="text-sm text-foreground truncate flex-1">{charge ? charge.code : 'Gerando código…'}</span>
-          <Icon name={copied ? 'check' : 'content_copy'} size={18} style={{ color: '#9DCC36' }} />
-        </button>
+          {/* Valor */}
+          <div className="rounded-2xl bg-white p-4 flex flex-col gap-2">
+            <span className="text-[14px] font-medium leading-[1.4] text-[#646464]">Valor</span>
+            <span className="text-base font-semibold leading-[1.4] text-[#141530]">{formatCents(charge.totalCents)}</span>
+          </div>
 
+          {/* Copia e cola */}
+          <button
+            type="button"
+            onClick={handleCopy}
+            aria-label="Copiar código Pix"
+            className="w-full rounded-2xl bg-white px-4 py-6 flex items-center gap-4 text-left active:scale-[0.99] transition-transform"
+          >
+            <img src={pixLogo} alt="" aria-hidden="true" width={23} height={23} className="flex-shrink-0" />
+            <span className="flex-1 min-w-0 text-[14px] font-medium leading-[1.4] text-[#141530] truncate">{charge.code}</span>
+            {copied ? (
+              <Check size={24} color="#9DCC36" className="flex-shrink-0" aria-hidden="true" />
+            ) : (
+              <Copy size={24} color="#9DCC36" className="flex-shrink-0" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Rodapé fixo */}
+      <div
+        className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full bg-white border-t border-[#B6B6B6] z-30 px-4 pt-4"
+        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+      >
         <button
+          type="button"
           onClick={handleCopy}
-          disabled={!charge}
-          className="w-full h-12 rounded-2xl text-sm font-semibold border-2 active:scale-[0.98] transition-transform mb-5 disabled:opacity-50"
-          style={{ borderColor: '#1A1C40', color: '#1A1C40' }}
+          className="w-full min-h-[48px] px-6 py-3 rounded-[16px] font-bold text-[16px] leading-tight text-[#141530] bg-[#9DCC36] active:scale-[0.98] transition-transform"
         >
           {copied ? 'Código copiado!' : 'Copiar código PIX'}
         </button>
-
-        <div className="rounded-2xl bg-white p-4">
-          <h3 className="text-base font-semibold text-foreground mb-3">Como pagar com Pix</h3>
-          {STEPS.map(({ icon: StepIcon, title, desc }, i) => (
-            <div key={title} className={i < STEPS.length - 1 ? 'pb-3 mb-3 border-b border-border' : ''}>
-              <div className="flex items-start gap-3">
-                <StepIcon size={20} color="#3B82F6" className="mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="text-[14px] font-medium text-foreground">{title}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
       </div>
     </div>
   );

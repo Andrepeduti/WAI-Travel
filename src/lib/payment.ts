@@ -196,6 +196,44 @@ export async function fetchSavedCards(): Promise<SavedCard[]> {
   }));
 }
 
+export interface UserCoupon {
+  code: string;
+  percent: number;
+  /** Último dia de uso (YYYY-MM-DD, inclusive). `null` = sem validade, vale até ser usado. */
+  validUntil: string | null;
+}
+
+/** Hoje em Brasília (YYYY-MM-DD) — mesma regra do servidor para a validade do cupom. */
+function todayInBrazil(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
+
+/** "2026-12-31" → "31/12/2026" (sem conversão de fuso: é uma data, não um instante). */
+export function formatCouponDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/**
+ * Cupons disponíveis do usuário logado: não usados e dentro da validade (quando houver).
+ * `referral_coupons`, RLS só devolve os próprios.
+ */
+export async function fetchMyCoupons(): Promise<UserCoupon[]> {
+  // `referral_coupons` ainda não está nos tipos gerados do Supabase.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db = supabase as typeof supabase & { from: (table: string) => any };
+  const { data, error } = await db
+    .from('referral_coupons')
+    .select('code, percent, valid_until')
+    .is('redeemed_at', null)
+    .order('created_at', { ascending: false });
+  if (error || !data) return [];
+  const today = todayInBrazil();
+  return (data as { code: string; percent: number; valid_until: string | null }[])
+    .filter((c) => !c.valid_until || c.valid_until >= today)
+    .map((c) => ({ code: c.code, percent: c.percent, validUntil: c.valid_until }));
+}
+
 /** Remove um cartão salvo do usuário logado (RLS só permite os próprios). */
 export async function deleteSavedCard(id: string): Promise<void> {
   const db = supabase as typeof supabase & { from: (table: string) => any };

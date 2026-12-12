@@ -59,7 +59,7 @@ export function HomeHeader({ firstName, loading, hasUnreadNotifications, onNotif
         </div>
       </div>
 
-      <div className="relative" data-tour-id="home-search">
+      <div className="relative">
         <div className="w-full h-[42px] px-3 rounded-[12px] bg-white flex items-center gap-2">
           <Icon name="search" size={16} className="text-[#949494] flex-shrink-0" />
           <input

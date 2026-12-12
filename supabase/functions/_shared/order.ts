@@ -6,6 +6,11 @@ export const MIN_CHARGE_CENTS = 100;
 /** Taxa fixa da AbacatePay por Pix (R$ 0,80), repassada ao comprador somando-a ao valor cobrado. */
 export const PIX_FEE_CENTS = 80;
 
+/** Data de hoje em Brasília no formato do Postgres `date` (YYYY-MM-DD), comparável como texto. */
+function todayInBrazil(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
+
 export class OrderError extends Error {
   constructor(message: string, public status = 400) {
     super(message);
@@ -76,12 +81,16 @@ export async function resolveOrder(
   if (code) {
     const { data: coupon } = await admin
       .from('referral_coupons')
-      .select('code, percent')
+      .select('code, percent, valid_until')
       .eq('owner_id', buyerId)
       .eq('code', code)
       .is('redeemed_at', null)
       .maybeSingle();
     if (!coupon) throw new OrderError('Cupom inválido ou expirado');
+    // Validade opcional: NULL = vale até ser usado; data = último dia de uso (inclusive).
+    if (coupon.valid_until && todayInBrazil() > coupon.valid_until) {
+      throw new OrderError('Cupom inválido ou expirado');
+    }
     discountCents = Math.round((priceCents * coupon.percent) / 100);
     appliedCode = coupon.code;
   }

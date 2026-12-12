@@ -12,12 +12,16 @@ interface SalesAudienceTabProps {
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-[16px] p-4 flex flex-col gap-4 shadow-sm">
+    <div className="bg-white rounded-[16px] p-6 flex flex-col gap-4">
       <h3 className="font-['Urbanist'] font-semibold text-[16px] leading-[19px] text-[#141530]">{title}</h3>
       {children}
     </div>
   );
 }
+
+/** Maior percentual primeiro; empates mantêm a ordem original. */
+const byPercentDesc = <T extends { percent: number }>(items: T[]) =>
+  [...items].sort((a, b) => b.percent - a.percent);
 
 const Empty = ({ text }: { text: string }) => (
   <p className="font-['Urbanist'] font-medium text-[13px] text-[#7F7F7F]">{text}</p>
@@ -36,6 +40,10 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
       cancelled = true;
     };
   }, [periodDays]);
+
+  const ages = stats ? byPercentDesc(stats.ages) : [];
+  const seasons = stats ? byPercentDesc(stats.seasons) : [];
+  const interests = stats ? byPercentDesc(stats.interests) : [];
 
   return (
     <div className="flex flex-col gap-4 px-4 pb-10">
@@ -72,8 +80,8 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
                 <div className="w-[120px] h-[120px] shrink-0">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
-                      <Pie data={stats.ages} dataKey="percent" nameKey="label" innerRadius={36} outerRadius={60} stroke="none">
-                        {stats.ages.map((_, i) => (
+                      <Pie data={ages} dataKey="percent" nameKey="label" innerRadius={36} outerRadius={60} stroke="none">
+                        {ages.map((_, i) => (
                           <Cell key={i} fill={AGE_COLORS[i % AGE_COLORS.length]} />
                         ))}
                       </Pie>
@@ -81,7 +89,7 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
                   </ResponsiveContainer>
                 </div>
                 <ul className="flex flex-col gap-2">
-                  {stats.ages.map((a, i) => (
+                  {ages.map((a, i) => (
                     <li key={a.label} className="flex items-center gap-2 font-['Urbanist'] font-medium text-[14px] text-[#141530]">
                       <span className="w-3 h-3 rounded-full shrink-0" style={{ background: AGE_COLORS[i % AGE_COLORS.length] }} />
                       {a.label} ({a.percent}%)
@@ -97,7 +105,7 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
               <Empty text="Seus roteiros vendidos não têm uma época recomendada definida." />
             ) : (
               <div className="flex flex-col gap-3">
-                {stats.seasons.map((s) => (
+                {seasons.map((s) => (
                   <div key={s.label} className="flex items-center gap-3">
                     <span className="w-[72px] font-['Urbanist'] font-medium text-[14px] text-[#141530]">{s.label}</span>
                     <div className="flex-1 h-2 rounded-full bg-[#E3E3E3] overflow-hidden">
@@ -115,7 +123,7 @@ export function SalesAudienceTab({ periodDays }: SalesAudienceTabProps) {
               <Empty text="Seus roteiros vendidos não têm tags definidas." />
             ) : (
               <div className="grid grid-cols-4 gap-2">
-                {stats.interests.map((i) => (
+                {interests.map((i) => (
                   <div key={i.label} className="flex flex-col items-center gap-2">
                     <span className="text-[24px] leading-none">{i.emoji ?? '✨'}</span>
                     <span className="font-['Urbanist'] font-medium text-[12px] text-[#141530] text-center">{i.label}</span>

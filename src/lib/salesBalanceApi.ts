@@ -72,7 +72,7 @@ export async function getBalanceHistory(userId: string, limit = 50): Promise<Bal
       ? supabase.from('itineraries').select('id, title, cover_image_url').in('id', itineraryIds)
       : Promise.resolve({ data: [] as any[] }),
     buyerIds.length
-      ? supabase.from('profiles_public').select('user_id, name').in('user_id', buyerIds)
+      ? supabase.from('profiles_public').select('user_id, name, username').in('user_id', buyerIds)
       : Promise.resolve({ data: [] as any[] }),
   ]);
   const itineraries = new Map<string, any>((itsRes.data ?? []).map((i: any) => [i.id, i]));
@@ -82,12 +82,13 @@ export async function getBalanceHistory(userId: string, limit = 50): Promise<Bal
     ...sales.map((s): BalanceHistoryItem => {
       const it = itineraries.get(s.itinerary_id);
       const buyer = buyers.get(s.buyer_id);
+      const handle = buyer?.username ? `@${String(buyer.username).replace(/^@/, '')}` : buyer?.name || 'Comprador';
       return {
         id: `sale-${s.id}`,
         kind: 'sale',
         amountCents: s.net_cents ?? 0,
         title: it?.title || 'Roteiro',
-        subtitle: `Comprado por ${buyer?.name || 'Comprador'}`,
+        subtitle: handle,
         imageUrl: it?.cover_image_url ?? null,
         createdAt: s.created_at,
       };

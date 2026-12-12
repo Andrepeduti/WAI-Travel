@@ -8,7 +8,6 @@ import { lazy, Suspense } from "react";
 import { FavoritesProvider } from "./contexts/FavoritesContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import { RequireOnboarding } from "./components/auth/RequireOnboarding";
-import { GuidedTourProvider } from "./components/tour/GuidedTourProvider";
 import { SwipeBackGesture } from "./components/navigation/SwipeBackGesture";
 import { AppSplash } from "./components/splash/AppSplash";
 
@@ -43,7 +42,6 @@ const App = () => (
             <AppSplash />
             <BrowserRouter>
               <SwipeBackGesture />
-              <GuidedTourProvider>
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>
                     <Route path="/login" element={<AuthPage />} />
@@ -67,7 +65,6 @@ const App = () => (
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
-              </GuidedTourProvider>
             </BrowserRouter>
           </TooltipProvider>
         </FavoritesProvider>

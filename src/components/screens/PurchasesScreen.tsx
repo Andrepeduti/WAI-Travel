@@ -9,14 +9,20 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { PURCHASES_CHANGED_EVENT, getUserPurchases, type PurchasedItineraryView } from '@/lib/purchasesApi';
-import { submitItineraryReview } from '@/lib/marketplaceApi';
+import {
+  PURCHASES_CHANGED_EVENT,
+  cancelPendingPurchase,
+  getUserPurchases,
+  type PurchasedItineraryView,
+} from '@/lib/purchasesApi';
+import { ItineraryReviewSheet } from '@/components/purchases/ItineraryReviewSheet';
 import { Loader2 } from 'lucide-react';
 
 interface PurchasesScreenProps {
   onBack: () => void;
   onNavigateToItinerary?: (id: number | string) => void;
-  onResumeCheckout?: (id: number | string) => void;
+  /** "Pagar agora" de uma compra pendente: reabre o checkout do roteiro. */
+  onResumeCheckout?: (item: PurchasedItineraryView) => void;
   onExplore?: () => void;
 }
 
@@ -38,57 +44,16 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
 
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [tempRating, setTempRating] = useState(0);
-  const [tempReview, setTempReview] = useState('');
   const [receiptId, setReceiptId] = useState<string | null>(null);
 
   const openReview = (item: PurchasedItineraryView, initialRating?: number) => {
     setReviewingId(item.id);
     setTempRating(initialRating ?? item.rating ?? 0);
-    setTempReview(item.review || '');
   };
 
-  const reviewMutation = useMutation({
-    mutationFn: async ({ itineraryId, rating, comment }: { itineraryId: string, rating: number, comment: string }) => {
-      return await submitItineraryReview(itineraryId, rating, comment);
-    },
-    onSuccess: async (success, vars) => {
-      if (success) {
-        toast.success('Avaliação enviada com sucesso!');
-        // Grava a nota no cache ANTES de fechar o sheet: o card já aparece avaliado, sem esperar refetch.
-        await queryClient.cancelQueries({ queryKey: ['user-purchases'] });
-        queryClient.setQueryData<PurchasedItineraryView[]>(['user-purchases'], (old) =>
-          (old ?? []).map((p) =>
-            p.itineraryId === vars.itineraryId ? { ...p, rating: vars.rating, review: vars.comment } : p,
-          ),
-        );
-        queryClient.invalidateQueries({ queryKey: ['user-purchases'] });
-        // A avaliação aparece na seção "Avaliações" do roteiro e entra na média.
-        queryClient.invalidateQueries({ queryKey: ['itinerary-reviews', vars.itineraryId] });
-        queryClient.invalidateQueries({ queryKey: ['marketplace-itinerary'] });
-      } else {
-        toast.error('Erro ao enviar avaliação.');
-      }
-      setReviewingId(null);
-      setTempRating(0);
-      setTempReview('');
-    }
-  });
-
-  // Nota 3 ou menor: o comentário é obrigatório (ajuda o criador a melhorar o roteiro).
-  const commentRequired = tempRating > 0 && tempRating <= 3;
-  const canSubmit = tempRating > 0 && (!commentRequired || tempReview.trim().length > 0);
-
-  const submitReview = () => {
-    if (!canSubmit) return;
-    if (reviewingId === null) return;
-    const item = purchases.find(p => p.id === reviewingId);
-    if (!item) return;
-
-    reviewMutation.mutate({
-      itineraryId: item.itineraryId,
-      rating: tempRating,
-      comment: tempReview.trim(),
-    });
+  const closeReview = () => {
+    setReviewingId(null);
+    setTempRating(0);
   };
 
   const formatDate = (dateStr: string) => {
@@ -110,12 +75,26 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
   const [cancelId, setCancelId] = useState<string | null>(null);
   const cancelItem = purchases.find(p => p.id === cancelId);
 
+  // Lixeira: cancela no servidor o pedido pendente (vira `expired` e sai do histórico).
+  const cancelMutation = useMutation({
+    mutationFn: (saleId: string) => cancelPendingPurchase(saleId),
+    onSuccess: (cancelled, saleId) => {
+      queryClient.setQueryData<PurchasedItineraryView[]>(['user-purchases'], (old) =>
+        (old ?? []).filter((p) => p.id !== saleId),
+      );
+      queryClient.invalidateQueries({ queryKey: ['user-purchases'] });
+      setCancelId(null);
+      if (cancelled) toast.success('Compra excluída');
+      else toast.info('Essa compra já não estava pendente.');
+    },
+    onError: (e) => {
+      toast.error(e instanceof Error ? e.message : 'Não foi possível excluir a compra. Tente novamente.');
+    },
+  });
+
   const handleCancelPurchase = () => {
-    if (cancelId === null) return;
-    // In a real app, we would call an API here to cancel/delete the purchase record
-    // setPurchases(prev => prev.filter(p => p.id !== cancelId));
-    setCancelId(null);
-    toast.success('Compra excluída');
+    if (cancelId === null || cancelMutation.isPending) return;
+    cancelMutation.mutate(cancelId);
   };
 
   return (
@@ -261,7 +240,7 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
                       <Icon name="delete" size={18} style={{ color: '#DA501F' }} />
                     </button>
                     <button
-                      onClick={() => onResumeCheckout?.(item.itineraryId)}
+                      onClick={() => onResumeCheckout?.(item)}
                       className="rounded-full px-4 py-2"
                       style={{ background: '#9DCC36', color: '#141530', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)' }}
                     >
@@ -396,73 +375,12 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
 
       {/* Review Bottom Sheet */}
       {reviewingId !== null && reviewingItem && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setReviewingId(null)} />
-          <div className="relative w-full bg-white rounded-t-3xl animate-in slide-in-from-bottom">
-            <div className="px-5 pt-5 pb-5">
-              <div className="flex justify-end">
-                <button onClick={() => setReviewingId(null)} className="p-1 -m-1" aria-label="Fechar">
-                  <Icon name="close" size={22} style={{ color: '#141530' }} />
-                </button>
-              </div>
-
-              <h3 className="mt-2" style={{ fontSize: 24, fontWeight: 700, color: '#141530' }}>
-                Como foi sua experiência?
-              </h3>
-              <p className="mt-2" style={{ fontSize: 14, color: '#646464' }}>
-                Sua avaliação ajuda a melhorar a qualidade dos roteiros para todos os viajantes.
-              </p>
-
-              {/* Stars */}
-              <div className="mt-5 flex items-center gap-2">
-                {[1, 2, 3, 4, 5].map(star => (
-                  <button key={star} onClick={() => setTempRating(star)} className="p-0.5" aria-label={`${star} estrelas`}>
-                    <Icon
-                      name="star"
-                      size={40}
-                      filled={star <= tempRating}
-                      style={{ color: star <= tempRating ? 'hsl(var(--sun-normal))' : '#D9D9D9' }}
-                    />
-                  </button>
-                ))}
-              </div>
-
-              {/* Comment */}
-              <div className="mt-5 rounded-2xl p-4" style={{ background: '#F4F4F4' }}>
-                <label htmlFor="review-comment" className="block" style={{ fontSize: 12, color: '#646464' }}>
-                  {commentRequired ? (
-                    <>O que podemos melhorar? <span style={{ color: '#DA501F' }}>*</span></>
-                  ) : (
-                    'Comentário (opcional)'
-                  )}
-                </label>
-                <textarea
-                  id="review-comment"
-                  value={tempReview}
-                  maxLength={500}
-                  onChange={(e) => setTempReview(e.target.value)}
-                  placeholder={commentRequired ? 'Conte pra gente o que não funcionou como esperado.' : 'Conte pra gente como foi sua experiência com o roteiro.'}
-                  className="mt-1 w-full resize-none bg-transparent outline-none placeholder:text-muted-foreground"
-                  style={{ fontSize: 16, color: '#141530', minHeight: 120 }}
-                />
-              </div>
-              <p className="mt-2" style={{ fontSize: 12, color: '#646464' }}>{tempReview.length}/500</p>
-            </div>
-
-            <div className="border-t px-5 pt-4" style={{ borderColor: '#E8E8E8', paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
-              <button
-                onClick={submitReview}
-                disabled={!canSubmit || reviewMutation.isPending}
-                className="w-full rounded-2xl py-4 disabled:cursor-not-allowed active:scale-[0.98] transition-transform"
-                style={!canSubmit || reviewMutation.isPending
-                  ? { background: '#E5E7EB', color: '#9CA3AF', fontSize: 16, fontWeight: 700 }
-                  : { background: '#9DCC36', color: '#141530', fontSize: 16, fontWeight: 700 }}
-              >
-                {reviewMutation.isPending ? 'Enviando...' : 'Enviar avaliação'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ItineraryReviewSheet
+          item={reviewingItem}
+          rating={tempRating}
+          onRatingChange={setTempRating}
+          onClose={closeReview}
+        />
       )}
 
       {/* Cancel Purchase Confirmation Sheet */}
@@ -485,13 +403,15 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
             <div className="flex flex-col gap-2">
               <button
                 onClick={handleCancelPurchase}
-                className="rounded-full py-3 w-full"
+                disabled={cancelMutation.isPending}
+                className="rounded-full py-3 w-full flex items-center justify-center disabled:opacity-80"
                 style={{ background: '#EF4444', color: '#fff', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)' }}
               >
-                Sim, excluir
+                {cancelMutation.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Sim, excluir'}
               </button>
               <button
                 onClick={() => setCancelId(null)}
+                disabled={cancelMutation.isPending}
                 className="rounded-full py-3 w-full bg-transparent"
                 style={{ color: '#1A1C40', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)' }}
               >

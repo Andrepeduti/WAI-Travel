@@ -11,6 +11,8 @@ import type { PublicItinerarySearchRow, UserItinerary } from '@/lib/itinerariesA
 import type { HomeModule } from '@/lib/homeModules';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { HomeCategories } from '@/components/home/HomeCategories';
+import { FirstStepsSection } from '@/components/home/FirstStepsSection';
+import type { FirstStepId } from '@/lib/firstSteps';
 import { HomeEntrance } from '@/components/home/HomeEntrance';
 import { consumeHomeEntrance } from '@/lib/homeEntrance';
 import { OngoingTripSection } from '@/components/home/OngoingTripSection';
@@ -18,6 +20,7 @@ import { CompletedTripSection } from '@/components/home/CompletedTripSection';
 import { NextTripSection } from '@/components/home/NextTripSection';
 import { ContinuePlanningSection } from '@/components/home/ContinuePlanningSection';
 import { ContinueShoppingSection } from '@/components/home/ContinueShoppingSection';
+import { ReviewPurchaseSection } from '@/components/home/ReviewPurchaseSection';
 import { RecentlyViewedSection } from '@/components/home/RecentlyViewedSection';
 import { MySalesSection } from '@/components/home/MySalesSection';
 import { RecommendedItinerariesSection } from '@/components/home/RecommendedItinerariesSection';
@@ -48,6 +51,8 @@ interface HomeScreenProps {
   onBoostListing?: (itineraryId: string) => void;
   /** Segura a animação de entrada (pós-login) até a navbar saber quais itens mostrar. */
   entranceHold?: boolean;
+  /** Toque em um card de "Primeiros passos" — abre o fluxo correspondente. */
+  onFirstStepClick?: (id: FirstStepId) => void;
 }
 
 // "Seus roteiros à venda" (com "Impulsionar venda") ainda não faz parte do produto — oculto provisoriamente.
@@ -74,6 +79,7 @@ export function HomeScreen({
   onSeeAllMySales,
   onBoostListing,
   entranceHold = false,
+  onFirstStepClick,
 }: HomeScreenProps) {
   const { user: currentUser, loading: currentUserLoading } = useCurrentUser();
   const { unreadCount } = useNotifications();
@@ -104,6 +110,8 @@ export function HomeScreen({
         return <NextTripSection key="nextTrip" itineraries={module.itineraries} onItineraryClick={(it) => onOpenTrip?.(it)} />;
       case 'continueEditing':
         return <ContinuePlanningSection key="continueEditing" itineraries={module.itineraries} onItineraryClick={(it) => onOpenTrip?.(it)} />;
+      case 'reviewPurchase':
+        return <ReviewPurchaseSection key="reviewPurchase" purchases={module.purchases} onSeeAll={onSeeAllPurchases} />;
       case 'continueShopping':
         return (
           <ContinueShoppingSection
@@ -129,6 +137,11 @@ export function HomeScreen({
           onFavoritesClick={onFavoritesClick}
           onSearchSubmit={onSearchSubmit}
         />
+      </HomeEntrance>
+
+      {/* Primeiros passos: logo abaixo da busca */}
+      <HomeEntrance enabled={animateEntrance} hold={entranceHold} delay={0.2} y={12}>
+        <FirstStepsSection onOpenStep={onFirstStepClick} />
       </HomeEntrance>
 
       <HomeEntrance enabled={animateEntrance} hold={entranceHold} delay={0.25} y={12}>

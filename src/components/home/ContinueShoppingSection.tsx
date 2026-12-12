@@ -74,7 +74,7 @@ export function ContinueShoppingSection({ itineraries, onResume, onSeeAll }: Con
                       </span>
                     )}
                   </div>
-                  <span className="text-[16px] font-semibold text-[#3F8F2F]">{formatPrice(it.priceCents)}</span>
+                  <span className="text-[16px] font-semibold text-[#141530]">{formatPrice(it.priceCents)}</span>
                 </div>
               </div>
               <div className="h-px bg-[#E8E8E8]" />

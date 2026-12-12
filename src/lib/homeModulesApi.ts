@@ -20,7 +20,12 @@ async function currentUserId(): Promise<string | null> {
 
 // ─── Primeira exibição ────────────────────────────────────────────────────────
 
-export type ImpressionModule = 'completedTrip';
+/**
+ * `completedTrip`: primeira exibição do card de viagem concluída.
+ * `reviewPurchaseDismissed`: X do card "Avalie sua compra" (o roteiro não volta a ser pedido
+ * na Home; a avaliação continua disponível no Histórico de compras).
+ */
+export type ImpressionModule = 'completedTrip' | 'reviewPurchaseDismissed';
 
 /** Mapa `${module}:${itemId}` → ISO da primeira exibição. */
 export async function listImpressions(userId: string): Promise<Map<string, string>> {
@@ -43,6 +48,12 @@ export async function recordImpressions(module: ImpressionModule, itemIds: strin
       { onConflict: 'user_id,module,item_id', ignoreDuplicates: true },
     );
   if (error) console.error('[homeModulesApi] recordImpressions failed', error);
+}
+
+/** X do card "Avalie sua compra": some da Home (recalcula os módulos). */
+export async function dismissReviewPrompt(itineraryId: string): Promise<void> {
+  await recordImpressions('reviewPurchaseDismissed', [itineraryId]);
+  emitHomeModulesChanged();
 }
 
 // ─── Feedback da viagem concluída ─────────────────────────────────────────────

@@ -157,7 +157,7 @@ export function SalesOverviewTab({ periodDays }: SalesOverviewTabProps) {
       </div>
 
       {/* Evolução da receita bruta */}
-      <div className="mx-4 bg-white rounded-[16px] p-4 flex flex-col gap-3 h-[260px] shadow-sm">
+      <div className="mx-4 bg-white rounded-[16px] p-6 flex flex-col gap-3 h-[260px] shadow-sm">
         <h3 className="font-['Urbanist'] font-medium text-[14px] leading-[17px] text-[#141530]">
           Evolução da receita bruta
         </h3>
@@ -196,7 +196,7 @@ export function SalesOverviewTab({ periodDays }: SalesOverviewTabProps) {
       </div>
 
       {/* Vendas por roteiro */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 mt-4">
         <div className="px-4 flex items-center justify-between">
           <h3 className="font-['Urbanist'] font-semibold text-[18px] leading-[22px] text-[#171F2C]">Vendas por roteiro</h3>
           {byItinerary.length > PREVIEW_COUNT && (

@@ -41,6 +41,8 @@ const AuthPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { session, loading, onboardingCompleted } = useAuth();
+  // Durante o "esqueceu a senha" o código validado cria uma sessão; não redirecionar até a senha nova.
+  const [recovering, setRecovering] = useState(false);
   const [processingOAuth, setProcessingOAuth] = useState<boolean>(() => readOAuthReturn() !== null);
 
   // Lê `?redirect=` para retomar deep links (ex.: /r/:datasetId compartilhado).
@@ -89,7 +91,7 @@ const AuthPage = () => {
   // loaded by AuthContext. This avoids sending Google logins to onboarding
   // before the existing profile has been restored.
   useEffect(() => {
-    if (loading || processingOAuth || !session || onboardingCompleted === null) return;
+    if (recovering || loading || processingOAuth || !session || onboardingCompleted === null) return;
     if (onboardingCompleted) {
       navigate(redirectPath ?? '/home', { replace: true });
     } else {
@@ -98,7 +100,7 @@ const AuthPage = () => {
       }
       navigate('/onboarding', { replace: true });
     }
-  }, [session, loading, processingOAuth, onboardingCompleted, navigate, redirectPath]);
+  }, [recovering, session, loading, processingOAuth, onboardingCompleted, navigate, redirectPath]);
 
   const handleLoginSuccess = () => {
     navigate(redirectPath ?? '/home', { replace: true });
@@ -116,12 +118,12 @@ const AuthPage = () => {
   return (
     <div className="w-full min-h-[100dvh] bg-premium-navy flex justify-center">
       <div className="w-full w-full h-[100dvh] relative">
-        {processingOAuth || (!!session && onboardingCompleted === null) ? (
+        {processingOAuth || (!!session && !recovering && onboardingCompleted === null) ? (
           <div className="absolute inset-0 flex items-center justify-center">
             <Loader2 className="w-8 h-8 animate-spin text-white/80" />
           </div>
         ) : (
-          <AuthFlow onLoginSuccess={handleLoginSuccess} onSignupSuccess={handleSignupSuccess} />
+          <AuthFlow onLoginSuccess={handleLoginSuccess} onSignupSuccess={handleSignupSuccess} onRecoveryChange={setRecovering} />
         )}
       </div>
     </div>

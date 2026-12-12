@@ -6,6 +6,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recha
 import { toast } from 'sonner';
 
 import { Icon } from '@/components/ui/Icon';
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { type ItineraryCardData } from '@/components/travel/ItineraryCard';
 import { EditPublishSheet } from '@/components/travel/EditPublishSheet';
 import { supabase } from '@/integrations/supabase/client';
@@ -394,7 +395,7 @@ export function CreatorItineraryDashboardScreen({
             onClick={onBack}
             className="w-10 h-10 bg-[#FEFEFE] rounded-full flex items-center justify-center active:scale-95 transition-transform shadow-[0px_4px_20px_rgba(0,0,0,0.1)]"
           >
-            <Icon name="arrow_back" size={24} className="text-[#141530]" />
+            <CaretLeft size={24} color="#141530" />
           </button>
           <button
             onClick={() => setShowOptionsSheet(true)}

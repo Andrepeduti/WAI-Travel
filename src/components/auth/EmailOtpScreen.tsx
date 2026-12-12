@@ -122,7 +122,7 @@ export function EmailOtpScreen({ email, sendOnMount = false, onBack, onVerified 
             placeholder="000000"
             className={cn(
               'w-full h-[72px] rounded-2xl bg-[#F5F5F5] text-center text-[28px] font-semibold text-[#131535] placeholder:text-[#131535]/25 outline-none border transition-colors',
-              error ? 'border-[#D92D20] bg-white' : 'border-transparent focus:border-[#131535]/40 focus:bg-white',
+              error ? 'border-[#D92D20] bg-white' : 'border-transparent focus:border-[#9DCC36] focus:bg-white',
             )}
             style={{ letterSpacing: '0.5em', paddingLeft: '0.5em' }}
           />

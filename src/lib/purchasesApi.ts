@@ -11,6 +11,22 @@ import { resolveCoverImage } from '@/lib/coverImageResolver';
 
 export const PURCHASES_CHANGED_EVENT = 'itinerary-sales:changed';
 
+/**
+ * Cancela uma compra que ainda aguarda pagamento (lixeira do Histórico de compras).
+ * O servidor só aceita pedidos `pending` do próprio usuário. Retorna `false` se não havia
+ * o que cancelar (ex.: o pagamento acabou de ser confirmado).
+ */
+export async function cancelPendingPurchase(saleId: string): Promise<boolean> {
+  // A função ainda não está nos tipos gerados do Supabase.
+  const rpc = supabase.rpc as unknown as (
+    fn: 'cancel_pending_purchase',
+    args: { p_sale_id: string },
+  ) => Promise<{ data: boolean | null; error: { message: string } | null }>;
+  const { data, error } = await rpc.call(supabase, 'cancel_pending_purchase', { p_sale_id: saleId });
+  if (error) throw new Error('Não foi possível excluir a compra. Tente novamente.');
+  return !!data;
+}
+
 /** Capa do roteiro; sem capa própria, a do destino (a mesma usada nas listas). */
 function coverOf(coverUrl: string | null | undefined, destinations: string[] | null | undefined): string {
   return coverUrl && !coverUrl.includes('placeholder') ? coverUrl : resolveCoverImage(destinations ?? []).url;

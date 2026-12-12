@@ -260,7 +260,7 @@ function DestinationsStep({
         subtitle={`Selecione até ${MAX_CREATOR_DESTINATIONS} destinos.`}
       />
 
-      <div className="mt-8 h-14 px-4 rounded-2xl bg-[#F6F6F6] flex items-center gap-2">
+      <div className="mt-8 h-14 px-4 rounded-2xl bg-[#F6F6F6] flex items-center gap-2 border border-transparent focus-within:border-[#9DCC36] focus-within:bg-white transition-colors">
         <Search size={16} className="text-[#818181] shrink-0" />
         <input
           value={query}
@@ -405,7 +405,7 @@ function SocialStep({
       />
 
       <div className="relative mt-6">
-        <div className="h-14 rounded-2xl bg-[#F5F5F5] flex items-center">
+        <div className="h-14 rounded-2xl bg-[#F5F5F5] flex items-center border border-transparent focus-within:border-[#9DCC36] focus-within:bg-white transition-colors">
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}

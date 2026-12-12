@@ -11,6 +11,11 @@ export function useUserGoals() {
   return useUserGoalsQuery().goals;
 }
 
+/** Objetivos + estado de carregamento (para quem não pode decidir antes de saber os objetivos). */
+export function useUserGoalsLoaded() {
+  return useUserGoalsQuery();
+}
+
 function useUserGoalsQuery(): { goals: string[]; loading: boolean } {
   const { user } = useAuth();
   const userId = user?.id ?? null;

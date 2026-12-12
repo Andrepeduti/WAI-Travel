@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -7,7 +8,6 @@ import { getRedirectUrl } from '@/lib/utils';
 import { clearHomeEntrance, markHomeEntrance } from '@/lib/homeEntrance';
 import { EMAIL_RE, LOGIN_PASSWORD_MIN, SIGNUP_PASSWORD_MIN } from '@/lib/authValidation';
 import { AuthField } from './AuthField';
-import { PhotoCarousel } from './PhotoCarousel';
 
 export type AuthTab = 'login' | 'signup';
 
@@ -16,12 +16,12 @@ const LOCKOUT_MS = 5 * 60 * 1000;
 
 const MSG = {
   emailRequired: 'Informe seu e-mail.',
-  emailInvalid: 'Insira um e-mail válido.',
+  emailInvalid: 'E-mail inválido.',
   passwordRequired: 'Informe sua senha.',
   passwordMin: `Mínimo de ${SIGNUP_PASSWORD_MIN} caracteres`,
   confirmRequired: 'Confirme sua senha.',
   confirmMismatch: 'As senhas não são iguais.',
-  badCredentials: 'E-mail ou senha incorretos. Tente de novo.',
+  badCredentials: 'E-mail ou senha incorretos. Tente novamente.',
   tooManyAttempts: 'Muitas tentativas. Tente de novo em 5 minutos.',
   emailTaken: 'Este e-mail já tem uma conta.',
   weakPassword: 'Essa senha não é segura. Escolha outra.',
@@ -51,8 +51,7 @@ interface AuthScreenProps {
   onSignupSuccess: () => void;
   onNeedsVerification: (email: string, sendCode: boolean) => void;
   pendingSignupEmail: string;
-  onGoogle: () => void;
-  onApple: () => void;
+  onBack: () => void;
 }
 
 export function AuthScreen({
@@ -67,8 +66,7 @@ export function AuthScreen({
   onSignupSuccess,
   onNeedsVerification,
   pendingSignupEmail,
-  onGoogle,
-  onApple,
+  onBack,
 }: AuthScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -227,149 +225,121 @@ export function AuthScreen({
     </button>
   );
 
+  const canSubmit = emailValid && (isLogin ? password.length > 0 : passwordValid && confirmValid);
+
   return (
-    <div className="flex flex-col w-full h-full bg-white">
-      <PhotoCarousel className="h-[262px] shrink-0" />
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col w-full h-full bg-white">
+      <div className="pt-[max(env(safe-area-inset-top),16px)] px-4">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Voltar"
+          className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-[#141530] active:bg-[#141530]/5"
+        >
+          <CaretLeft size={24} />
+        </button>
+      </div>
 
-      <div className="relative -mt-8 flex-1 min-h-0 overflow-y-auto rounded-t-[32px] bg-white px-4 pt-6 pb-[max(env(safe-area-inset-bottom),32px)] shadow-[0_-4px_16px_rgba(20,20,48,0.1)]">
-        <div className="flex flex-col items-center gap-3">
-          <img src="/Wai.svg" alt="WAI" className="w-14 h-14" draggable={false} />
-          <h1 className="text-[22px] font-semibold text-[#141530] text-center">
-            {isLogin ? 'Entre na sua conta WAI' : 'Crie sua conta WAI'}
-          </h1>
-        </div>
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-2">
+        <h1 className="text-[24px] leading-[1.2] font-semibold text-[#141530]">
+          {isLogin ? 'Entre na sua conta' : 'Crie sua conta'}
+        </h1>
+        <p className="mt-2 text-[14px] text-[#646464]">
+          {isLogin ? 'Use o e-mail e a senha da sua conta WAI.' : 'Use seu e-mail e escolha uma senha.'}
+        </p>
 
-        <form onSubmit={handleSubmit} noValidate className="mt-6 flex flex-col gap-6">
-          <div className="flex flex-col gap-4">
+        <div className="mt-6 flex flex-col gap-4">
+          <AuthField
+            variant="sheet"
+            label="E-mail"
+            required
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            value={email}
+            onValueChange={edit(onEmailChange)}
+            onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+            icon={<Mail size={16} />}
+            error={emailError}
+          />
+          <AuthField
+            variant="sheet"
+            label="Senha"
+            required
+            type={showPassword ? 'text' : 'password'}
+            autoComplete={isLogin ? 'current-password' : 'new-password'}
+            value={password}
+            onValueChange={edit(onPasswordChange)}
+            onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+            icon={<Lock size={16} />}
+            valid={!isLogin && passwordValid}
+            error={passwordError}
+            success={!isLogin && passwordValid ? MSG.passwordMin : null}
+            helper={isLogin ? undefined : MSG.passwordMin}
+            rightSlot={passwordToggle}
+          />
+          {!isLogin && (
             <AuthField
               variant="sheet"
-              label="E-mail"
-              required
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              value={email}
-              onValueChange={edit(onEmailChange)}
-              onBlur={() => setTouched((t) => ({ ...t, email: true }))}
-              icon={<Mail size={16} />}
-              error={emailError}
-            />
-            <AuthField
-              variant="sheet"
-              label="Senha"
+              label="Confirmar senha"
               required
               type={showPassword ? 'text' : 'password'}
-              autoComplete={isLogin ? 'current-password' : 'new-password'}
-              value={password}
-              onValueChange={edit(onPasswordChange)}
-              onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onValueChange={setConfirmPassword}
+              onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
               icon={<Lock size={16} />}
-              valid={!isLogin && passwordValid}
-              error={passwordError}
-              success={!isLogin && passwordValid ? MSG.passwordMin : null}
-              helper={isLogin ? undefined : MSG.passwordMin}
+              valid={confirmValid}
+              error={confirmError}
               rightSlot={passwordToggle}
             />
-            {!isLogin && (
-              <AuthField
-                variant="sheet"
-                label="Confirmar senha"
-                required
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onValueChange={setConfirmPassword}
-                onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
-                icon={<Lock size={16} />}
-                valid={confirmValid}
-                error={confirmError}
-                rightSlot={passwordToggle}
-              />
-            )}
-            {isLogin && (
-              <button
-                type="button"
-                onClick={onForgot}
-                className="self-end text-[14px] font-bold text-[#141530] underline underline-offset-4"
-              >
-                Esqueceu a senha?
-              </button>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting || locked}
-            className={cn(
-              'w-full min-h-[48px] px-6 py-3 rounded-[16px] bg-[#9DCC36] text-[#141530] font-bold text-[16px] transition-all active:scale-[0.97] flex items-center justify-center gap-2',
-              'disabled:bg-[#EDEDED] disabled:text-[#141530]/40 disabled:active:scale-100',
-            )}
-          >
-            {submitting && <Loader2 size={16} className="animate-spin" />}
-            {isLogin ? 'Entre' : 'Criar conta'}
-          </button>
-        </form>
-
-        <div className="mt-8 flex flex-col gap-6">
-          <div className="flex items-center gap-3 px-6">
-            <div className="flex-1 h-px bg-[#E7E7EE]" />
-            <span className="text-[13px] font-semibold text-[#646464] whitespace-nowrap">
-              {isLogin ? 'Ou entre com' : 'Ou crie com'}
-            </span>
-            <div className="flex-1 h-px bg-[#E7E7EE]" />
-          </div>
-
-          <div className="flex items-center justify-center gap-5">
-            <SocialCircle label="Continuar com Apple" onClick={onApple}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="#000">
-                <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.68.727-1.338 2.208-1.143 3.61 1.35.105 2.623-.624 3.43-1.598z" />
-              </svg>
-            </SocialCircle>
-            <SocialCircle label="Continuar com Google" onClick={onGoogle}>
-              <svg width="24" height="24" viewBox="0 0 18 18" fill="none">
-                <path d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4" />
-                <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853" />
-                <path d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05" />
-                <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335" />
-              </svg>
-            </SocialCircle>
-          </div>
-
-          <p className="flex items-center justify-center gap-1 text-[14px] text-[#636363]">
-            {isLogin ? 'Ainda não tem uma conta?' : 'Já tem uma conta?'}
+          )}
+          {isLogin && (
             <button
               type="button"
-              onClick={() => onTabChange(isLogin ? 'signup' : 'login')}
-              className="font-bold text-[#141530]"
+              onClick={onForgot}
+              className="self-start text-[14px] font-bold text-[#141530]"
             >
-              {isLogin ? 'Criar conta' : 'Entrar'}
+              Esqueceu a senha?
             </button>
-          </p>
-
-          {!isLogin && (
-            <p className="text-center text-[12px] font-medium leading-[17.875px] text-[#646464]">
-              Ao continuar, você concorda com a
-              <br />
-              <span className="text-[#3587F2] underline">Política de Privacidade</span> e os{' '}
-              <span className="text-[#3587F2] underline">Termos de Uso.</span>
-            </p>
           )}
         </div>
       </div>
-    </div>
-  );
-}
 
-function SocialCircle({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className="w-[59px] h-[59px] rounded-full bg-[#F6F6F6] flex items-center justify-center active:scale-95 transition-transform"
-    >
-      {children}
-    </button>
+      <div className="shrink-0">
+        {!isLogin && (
+          <p className="px-4 pb-3 text-center text-[12px] font-medium leading-[17.875px] text-[#646464]">
+            Ao continuar, você concorda com a
+            <br />
+            <span className="text-[#3587F2] underline">Política de Privacidade</span> e os{' '}
+            <span className="text-[#3587F2] underline">Termos de Uso.</span>
+          </p>
+        )}
+        <p className="flex items-center justify-center gap-1 pb-4 text-[14px] text-[#636363]">
+          {isLogin ? 'Não tem conta?' : 'Já tem uma conta?'}
+          <button
+            type="button"
+            onClick={() => onTabChange(isLogin ? 'signup' : 'login')}
+            className="font-bold text-[#141530]"
+          >
+            {isLogin ? 'Cadastre-se' : 'Entrar'}
+          </button>
+        </p>
+        <div className="border-t border-[#E7E7EE] px-4 pt-4 pb-[max(env(safe-area-inset-bottom),16px)]">
+          <button
+            type="submit"
+            disabled={submitting || locked || !canSubmit}
+            className={cn(
+              'w-full min-h-[48px] px-6 py-3 rounded-[16px] bg-[#9DCC36] text-[#141530] font-bold text-[16px] transition-all active:scale-[0.97] flex items-center justify-center gap-2',
+              'disabled:bg-[#F5F5F5] disabled:text-[#141530]/50 disabled:active:scale-100',
+            )}
+          >
+            {submitting && <Loader2 size={16} className="animate-spin" />}
+            {isLogin ? 'Entrar' : 'Criar conta'}
+          </button>
+        </div>
+      </div>
+    </form>
   );
 }

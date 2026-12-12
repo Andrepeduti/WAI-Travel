@@ -32,7 +32,7 @@ export function SettingsGroup({ items, spacious }: SettingsGroupProps) {
             key={item.key}
             type="button"
             onClick={item.onClick}
-            className={`w-full flex items-center gap-3 text-left ${spacious ? 'py-3 first:pt-0 last:pb-0' : 'py-3.5'}`}
+            className={`w-full flex items-center gap-3 text-left ${spacious ? 'py-4 first:pt-0 last:pb-0' : 'py-3.5'}`}
             style={{ borderBottom: idx < items.length - 1 ? '1px solid hsl(var(--divider))' : 'none' }}
           >
             {item.icon && <Icon name={item.icon} size={spacious ? 24 : 22} className={item.destructive ? 'flex-shrink-0' : 'text-foreground flex-shrink-0'} style={{ color }} />}

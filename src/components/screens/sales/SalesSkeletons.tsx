@@ -3,7 +3,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** Card branco com barras de texto, igual ao layout real das tabs de "Suas vendas". */
 export function SalesCardSkeleton({ lines = 3, className = '' }: { lines?: number; className?: string }) {
   return (
-    <div className={`bg-white rounded-[16px] p-4 flex flex-col gap-3 shadow-sm ${className}`} aria-hidden>
+    <div className={`bg-white rounded-[16px] p-6 flex flex-col gap-3 shadow-sm ${className}`} aria-hidden>
       <Skeleton className="h-4 w-1/2 rounded" />
       {Array.from({ length: lines }).map((_, i) => (
         <Skeleton key={i} className={`h-3 rounded ${i === lines - 1 ? 'w-2/3' : 'w-full'}`} />

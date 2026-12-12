@@ -229,7 +229,7 @@ export function SalesPerformanceTab({ periodDays }: SalesPerformanceTabProps) {
       </div>
 
       {/* Top roteiros */}
-      <div className="bg-white rounded-[16px] p-4 flex flex-col gap-4 shadow-sm">
+      <div className="bg-white rounded-[16px] p-6 flex flex-col gap-4 shadow-sm">
         <h3 className="font-['Urbanist'] font-semibold text-[16px] leading-[19px] text-[#141530]">Top 3 roteiros</h3>
         {loading ? (
           <p className="text-muted-foreground text-xs">Carregando…</p>
@@ -259,7 +259,7 @@ export function SalesPerformanceTab({ periodDays }: SalesPerformanceTabProps) {
 
       {/* Oportunidades */}
       {!loading && (
-        <div className="bg-white rounded-[16px] p-4 flex flex-col gap-4 shadow-sm">
+        <div className="bg-white rounded-[16px] p-6 flex flex-col gap-4 shadow-sm">
           <h3 className="font-['Urbanist'] font-semibold text-[16px] leading-[19px] text-[#141530]">Oportunidades</h3>
           <ul className="flex flex-col divide-y divide-[#E7E7EE]">
             {opportunities.map((o) => (

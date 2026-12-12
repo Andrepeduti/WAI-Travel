@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { useNavStack } from '@/hooks/useNavStack';
+import type { FirstStepId } from '@/lib/firstSteps';
+import type { PurchasedItineraryView } from '@/lib/purchasesApi';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -187,6 +189,31 @@ const Index = () => {
     setShowItinerarySheet(true);
   };
 
+  /** Voltar de uma tela aberta pelos "Primeiros passos" leva à Home; senão, ao fluxo normal. */
+  const backFromFirstStepScreen = (fallback: ProfileSubScreen) => {
+    if (openedFromFirstSteps) {
+      setOpenedFromFirstSteps(false);
+      setProfileSubScreen('main');
+      setActiveTab('home');
+    } else {
+      setProfileSubScreen(fallback);
+    }
+  };
+
+  /** Card de "Primeiros passos" da Home → fluxo correspondente. */
+  const handleFirstStepClick = (id: FirstStepId) => {
+    switch (id) {
+      case 'buy': handleSearchOpen(); break;
+      case 'follow': setShowSimilarTravelers(true); break;
+      case 'plan': tryOpenItinerarySheet('personal'); break;
+      case 'publish': tryOpenItinerarySheet('seller'); break;
+      case 'invite':
+      case 'inviteCreator': setOpenedFromFirstSteps(true); setProfileSubScreen('refer-friend'); break;
+      case 'profile': setOpenedFromFirstSteps(true); setProfileSubScreen('personal-info'); break;
+      case 'earnings': setOpenedFromFirstSteps(true); setProfileSubScreen('payment-settings'); break;
+    }
+  };
+
   // Abre o sheet de criar roteiro quando navegado com state { openCreateItinerary: true }
   useEffect(() => {
     const state = location.state as { 
@@ -318,6 +345,8 @@ const Index = () => {
   const [navigatedFromFriendProfile, setNavigatedFromFriendProfile] = useState(false);
   const [navigatedFromStandaloneProfile, setNavigatedFromStandaloneProfile] = useState(false);
   const [navigatedFromPurchases, setNavigatedFromPurchases] = useState(false);
+  // Tela de configuração aberta por um card de "Primeiros passos": o voltar retorna à Home.
+  const [openedFromFirstSteps, setOpenedFromFirstSteps] = useState(false);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [showDeleteSuccessToast, setShowDeleteSuccessToast] = useState(false);
   const [showLeaveSuccessToast, setShowLeaveSuccessToast] = useState(false);
@@ -485,18 +514,6 @@ const Index = () => {
       }
     }
   };
-
-  // Tour guiado: trocar de aba quando o tour pedir.
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail as TabType | undefined;
-      if (detail === 'home' || detail === 'trips') {
-        setActiveTab(detail);
-      }
-    };
-    window.addEventListener('wai:tour-set-tab', handler);
-    return () => window.removeEventListener('wai:tour-set-tab', handler);
-  }, []);
 
   const handleCreateOptionSelect = (optionId: string) => {
     setShowCreateSheet(false);
@@ -944,6 +961,28 @@ const Index = () => {
     });
   };
 
+  /**
+   * "Pagar agora" no Histórico de compras: abre o checkout do roteiro (UUID do banco).
+   * Pix ou cartão, a pessoa paga de novo pelo checkout: o servidor expira a cobrança
+   * pendente anterior ao criar a nova. Voltar do checkout retorna ao histórico.
+   */
+  const resumePendingPurchase = (item: PurchasedItineraryView) => {
+    setProfileSubScreen('main');
+    setNavigatedFromPurchases(true);
+    openSyntheticMarketplace(item.itineraryId, {
+      title: item.title,
+      image: item.image,
+      rating: 0,
+      places: 0,
+      days: 1,
+      author: item.author,
+      authorImage: item.authorImage,
+      price: item.price,
+      destinations: [],
+    });
+    setResumeCheckoutId(item.itineraryId);
+  };
+
   const toItineraryListItem = (item: RecommendedItinerary): ItineraryListItem => {
     const badge = getItineraryBadge(item);
     return {
@@ -1159,6 +1198,7 @@ const Index = () => {
             <MarketplaceItineraryScreen
               itineraryId={selectedItinerary.id}
               autoOpenCheckout={resumeCheckoutId === selectedItinerary.id}
+              exitOnCheckoutBack={navigatedFromPurchases && resumeCheckoutId === selectedItinerary.id}
               datasetOverride={injectedMarketplaceDataset && injectedMarketplaceDataset === selectedItinerary ? injectedMarketplaceDataset : null}
               isOwner={!!ownedPublicUserItinerary}
               onOpenChat={(name, avatar, preview, authorUserId) => { setSelectedItinerary(null); openChatWithContact(name, avatar, preview, authorUserId); }}
@@ -1781,10 +1821,10 @@ const Index = () => {
         />
       },
       'blocked-users': { component: <BlockedUsersScreen onBack={wrapBack(() => setProfileSubScreen('account'))} /> },
-      'personal-info': { component: <PersonalInfoScreen onBack={wrapBack(() => setProfileSubScreen('account'))} /> },
+      'personal-info': { component: <PersonalInfoScreen onBack={wrapBack(() => backFromFirstStepScreen('account'))} /> },
       'goals': { component: <GoalsSettingsScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
       'login-security': { component: <LoginSecurityScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
-      'payment-settings': { component: <PaymentSettingsScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
+      'payment-settings': { component: <PaymentSettingsScreen onBack={wrapBack(() => backFromFirstStepScreen('settings'))} /> },
       'notification-settings': { component: <NotificationSettingsScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
       'language': { component: <LanguageScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
       'help': { component: <HelpScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onOpenFAQ={() => setProfileSubScreen('help-faq')} /> },
@@ -1792,8 +1832,8 @@ const Index = () => {
       'help-center': { component: <HelpCenterScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
       'terms-of-use': { component: <TermsOfUseScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
       'privacy-policy': { component: <PrivacyPolicyScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
-      'refer-friend': { component: <ReferFriendScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
-      'purchases': { component: <PurchasesScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onNavigateToItinerary={(id) => { setProfileSubScreen('main'); handleItineraryClick(id); setNavigatedFromPurchases(true); }} onResumeCheckout={(id) => { setResumeCheckoutId(id); handleItineraryClick(id); setNavigatedFromPurchases(true); }} onExplore={() => { resetStack(); setProfileSubScreen('main'); setActiveTab('store'); }} /> },
+      'refer-friend': { component: <ReferFriendScreen onBack={wrapBack(() => backFromFirstStepScreen('settings'))} /> },
+      'purchases': { component: <PurchasesScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onNavigateToItinerary={(id) => { setProfileSubScreen('main'); handleItineraryClick(id); setNavigatedFromPurchases(true); }} onResumeCheckout={resumePendingPurchase} onExplore={() => { resetStack(); setProfileSubScreen('main'); setActiveTab('store'); }} /> },
       'subscription': {
         component: <SubscriptionScreen onBack={wrapBack(() => {
           if (subscriptionOrigin === 'trips') {
@@ -1822,6 +1862,7 @@ const Index = () => {
       {activeTab === 'home' && (
         <HomeScreen
           entranceHold={!navReady}
+          onFirstStepClick={handleFirstStepClick}
           onRecommendedItineraryClick={openRecommendedItinerary}
           onSeeAllItineraries={(title, items) => setItineraryList({ title, items: items.map(toItineraryListItem) })}
           onSearchSubmit={(query) => handleSearchOpen(undefined, query)}

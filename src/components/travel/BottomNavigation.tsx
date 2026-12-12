@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion, LayoutGroup } from 'framer-motion';
-import { House, MagnifyingGlass, Storefront, User } from '@phosphor-icons/react';
+import { House, Storefront, SuitcaseRolling, UserCircle } from '@phosphor-icons/react';
 
 export type TabType = 'home' | 'create' | 'store' | 'trips' | 'ai' | 'profile';
 
@@ -36,14 +36,14 @@ const navItems: {
     id: 'trips',
     label: 'Viagens',
     renderIcon: (isActive) => (
-      <MagnifyingGlass size={22} weight={isActive ? 'bold' : 'regular'} className="flex-shrink-0" />
+      <SuitcaseRolling size={22} weight={isActive ? 'fill' : 'regular'} className="flex-shrink-0" />
     ),
   },
   {
     id: 'profile',
     label: 'Perfil',
     renderIcon: (isActive) => (
-      <User size={22} weight={isActive ? 'fill' : 'regular'} className="flex-shrink-0" />
+      <UserCircle size={22} weight={isActive ? 'fill' : 'regular'} className="flex-shrink-0" />
     ),
   },
 ];
@@ -82,7 +82,6 @@ export function BottomNavigation({ activeTab, onTabChange, showStore = false, re
               <motion.button
                 key={item.id}
                 layout
-                data-tour-id={`nav-${item.id}`}
                 onClick={() => onTabChange(item.id)}
                 className={`relative flex items-center justify-center cursor-pointer select-none outline-none transition-colors h-[48px] ${
                   isActive

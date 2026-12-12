@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { format, isToday } from 'date-fns';
+import { endOfMonth, format, isToday, startOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
 
@@ -79,13 +79,13 @@ export function SalesBalanceTab() {
   return (
     <div className="flex flex-col gap-4 px-4 pb-10">
       {/* Saldo disponível */}
-      <div className="bg-[#141530] rounded-[16px] p-4 flex flex-col gap-4 text-white">
+      <div className="bg-[#141530] rounded-[16px] p-6 flex flex-col gap-4 text-white">
         <div className="flex flex-col gap-1">
           <h2 className="font-['Urbanist'] font-semibold text-[16px] leading-[19px]">
             Saldo disponível para resgate
           </h2>
-          <p className="font-['Urbanist'] font-medium text-[14px] leading-[17px] text-[#E7E7EE]">
-            Valor das suas vendas concluídas e liberadas para repasse.
+          <p className="font-['Urbanist'] font-medium text-[14px] leading-[17px] text-[#B6B6B6]">
+            Valor das suas vendas concluídas até {format(endOfMonth(new Date()), 'dd/MM')}.
           </p>
         </div>
         <span className="font-['Urbanist'] font-bold text-[24px] leading-[29px]">
@@ -101,13 +101,13 @@ export function SalesBalanceTab() {
       </div>
 
       {/* Próximo resgate */}
-      <div className="bg-white rounded-[16px] p-4 flex flex-col gap-4 shadow-sm">
+      <div className="bg-white rounded-[16px] p-6 flex flex-col gap-4 shadow-sm">
         <div className="flex flex-col gap-1">
           <h2 className="font-['Urbanist'] font-semibold text-[16px] leading-[19px] text-[#141530]">
             Próximo resgate
           </h2>
           <p className="font-['Urbanist'] font-medium text-[14px] leading-[17px] text-[#676767]">
-            Valor das vendas ainda em período de carência.
+            Vendas feitas a partir de {format(startOfMonth(new Date()), 'dd/MM')}.
           </p>
         </div>
         <span className="font-['Urbanist'] font-bold text-[20px] leading-[24px] text-[#141530]">
@@ -117,7 +117,7 @@ export function SalesBalanceTab() {
           <div className="flex items-center gap-2">
             <Icon name="calendar_today" size={16} className="text-[#141530]" />
             <span className="font-['Urbanist'] font-semibold text-[14px] text-[#141530]">
-              Data do próximo resgate
+              Disponível em
             </span>
           </div>
           <span className="pl-6 font-['Urbanist'] font-medium text-[14px] text-[#7F7F7F]">{nextDateLabel}</span>
@@ -125,11 +125,11 @@ export function SalesBalanceTab() {
       </div>
 
       {/* Histórico */}
-      <div className="bg-white rounded-[16px] p-4 flex flex-col gap-4 shadow-sm">
+      <div className="bg-white rounded-[16px] p-6 flex flex-col gap-4 shadow-sm">
         <h2 className="font-['Urbanist'] font-semibold text-[16px] leading-[19px] text-[#141530]">
           Histórico de vendas
         </h2>
-        <div className="flex items-center gap-2 h-11 px-3 rounded-[12px] bg-[#F3F3F3]">
+        <div className="flex items-center gap-2 h-11 px-3 mb-2 rounded-[12px] bg-[#F3F3F3]">
           <Icon name="search" size={20} className="text-[#141530]" />
           <input
             value={query}

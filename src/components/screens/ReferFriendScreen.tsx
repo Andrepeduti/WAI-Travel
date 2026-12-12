@@ -3,6 +3,8 @@ import { BackButton } from '@/components/ui/BackButton';
 import { Icon } from '@/components/ui/Icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useReferral, type ReferralStatus } from '@/hooks/useReferral';
+import { useAuth } from '@/contexts/AuthContext';
+import { markInviteSent } from '@/lib/firstSteps';
 import heartMascot from '@/assets/referral/wai-heart-mascot.svg';
 
 interface ReferFriendScreenProps {
@@ -13,22 +15,25 @@ const GREEN = '#9DCC36';
 const GREEN_TEXT = '#86B61F';
 const VIOLET = '#141530';
 
-async function copyToClipboard(text: string, successMessage: string) {
+async function copyToClipboard(text: string, successMessage: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     toast.success(successMessage);
+    return true;
   } catch {
     toast.error('Não foi possível copiar. Tente novamente.');
+    return false;
   }
 }
 
 /** Campo de uma linha com texto + botão de copiar (link e cupom no Figma). */
-function CopyField({ icon, value, label, copiedMessage, bordered }: {
+function CopyField({ icon, value, label, copiedMessage, bordered, onCopied }: {
   icon: string;
   value: string;
   label: string;
   copiedMessage: string;
   bordered?: boolean;
+  onCopied?: () => void;
 }) {
   return (
     <div
@@ -41,7 +46,7 @@ function CopyField({ icon, value, label, copiedMessage, bordered }: {
           {value}
         </span>
       </div>
-      <button type="button" aria-label={label} onClick={() => copyToClipboard(value, copiedMessage)} className="flex-shrink-0 active:opacity-60">
+      <button type="button" aria-label={label} onClick={async () => { if (await copyToClipboard(value, copiedMessage)) onCopied?.(); }} className="flex-shrink-0 active:opacity-60">
         <Icon name="content_copy" size={24} style={{ color: GREEN }} />
       </button>
     </div>
@@ -112,6 +117,7 @@ function ProgressCard({ status }: { status: ReferralStatus }) {
 
 export function ReferFriendScreen({ onBack }: ReferFriendScreenProps) {
   const { status, loading, error, reload } = useReferral();
+  const { user } = useAuth();
 
   return (
     <div className="min-h-[100dvh] bg-white pb-10">
@@ -149,7 +155,14 @@ export function ReferFriendScreen({ onBack }: ReferFriendScreenProps) {
           </div>
           <div className="flex flex-col gap-4">
             <h3 style={{ fontSize: 16, lineHeight: '28px', fontWeight: 'var(--font-weight-semibold)', color: VIOLET }}>Seu link</h3>
-            <CopyField icon="link" value={status.link} label="Copiar link" copiedMessage="Link copiado" bordered />
+            <CopyField
+              icon="link"
+              value={status.link}
+              label="Copiar link"
+              copiedMessage="Link copiado"
+              bordered
+              onCopied={() => markInviteSent(user?.id)}
+            />
           </div>
         </div>
       )}

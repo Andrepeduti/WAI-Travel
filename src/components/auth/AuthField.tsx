@@ -67,7 +67,7 @@ export function AuthField({
             : success || valid
               ? 'border-[#9DCC36] bg-white'
               : focused
-                ? 'border-[#131535]/40 bg-white'
+                ? 'border-[#9DCC36] bg-white'
                 : 'border-transparent',
         )}
       >

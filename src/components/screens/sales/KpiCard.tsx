@@ -22,7 +22,7 @@ export function KpiCard({
   trendDays?: number;
 }) {
   return (
-    <div className="bg-transparent border border-[#B6B6B6] rounded-[16px] p-4 flex flex-col justify-between h-[129px]">
+    <div className="bg-white rounded-[16px] p-4 flex flex-col justify-between h-[129px]">
       <div className="flex flex-col gap-2">
         <div className="w-[17px] h-[17px] flex items-center justify-center text-[#141530]">
           <Icon name={icon} size={17} />

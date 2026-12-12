@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useBackHandler } from '@/lib/backStack';
 import { Icon } from '@/components/ui/Icon';
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { cn } from '@/lib/utils';
 import { SalesBalanceTab } from '@/components/screens/sales/SalesBalanceTab';
 import { SalesOverviewTab } from '@/components/screens/sales/SalesOverviewTab';
@@ -40,10 +41,10 @@ export function ItinerarySalesDetailScreen({ onBack }: ItinerarySalesDetailScree
 
   return (
     <div className="min-h-[100dvh] bg-[#F6F6F6]">
-      <div className="flex items-center justify-between gap-3 px-4 pt-12 pb-6">
+      <div className="flex items-center justify-between gap-3 px-4 pt-12 pb-8">
         <div className="flex items-center gap-4">
           <button onClick={onBack} aria-label="Voltar" className="w-6 h-6 flex items-center justify-center">
-            <Icon name="arrow_back" size={24} className="text-[#141530]" />
+            <CaretLeft size={24} color="#141530" />
           </button>
           <h1 className="font-['Urbanist'] font-semibold text-[20px] leading-[24px] text-[#141530]">Suas vendas</h1>
         </div>
@@ -67,13 +68,13 @@ export function ItinerarySalesDetailScreen({ onBack }: ItinerarySalesDetailScree
         </div>
       </div>
 
-      <div className="flex px-4 mb-4 border-b border-[#E7E7EE]">
+      <div className="flex gap-4 mx-4 mb-8 border-b border-[#E7E7EE]">
         {TABS.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              "px-3 pb-2 -mb-px font-['Urbanist'] text-[16px] leading-[19px] border-b-2 transition-colors",
+              "pb-2 -mb-px font-['Urbanist'] text-[16px] leading-[19px] border-b-2 transition-colors",
               tab === t.id
                 ? 'border-[#141530] text-[#141530] font-semibold'
                 : 'border-transparent text-[#7F7F7F] font-medium',

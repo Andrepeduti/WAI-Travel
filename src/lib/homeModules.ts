@@ -4,7 +4,7 @@
  *
  * - Até 2 módulos voláteis por vez, acima dos módulos fixos.
  * - Prioridade: 1 Viagem em andamento · 2 Viagem concluída · 3 Próxima viagem ·
- *   4 Continuar editando roteiro · 5 Continue comprando · 6 Vistos recentemente ·
+ *   4 Continuar editando roteiro · 5 Avalie sua compra / Continue comprando · 6 Vistos recentemente ·
  *   por último, o feedback de viagem concluída sem resposta após 72h.
  * - Remover duplicidades antes de selecionar (um roteiro fica só no módulo de
  *   maior prioridade) e ignorar módulos vazios.
@@ -14,6 +14,7 @@ import type { PublicItinerarySearchRow, UserItinerary } from '@/lib/itinerariesA
 import { parseLocalDate } from '@/lib/localDate';
 import type { PendingCheckout } from '@/lib/homeModulesApi';
 import type { RecentlyViewedEntry } from '@/lib/recentlyViewed';
+import type { PurchasedItineraryView } from '@/lib/purchasesApi';
 
 export const MAX_VOLATILE_MODULES = 2;
 export const MAX_CONTINUE_EDITING = 3;
@@ -28,12 +29,15 @@ const FEEDBACK_MAX_MS = 7 * DAY_MS;
 const COMPLETED_LOOKBACK_MS = 30 * DAY_MS;
 /** "Continue comprando": sai após 7 dias sem retomar o checkout. */
 const CHECKOUT_TTL_MS = 7 * DAY_MS;
+/** "Avalie sua compra": sai 30 dias depois da compra, mesmo sem avaliação. */
+const REVIEW_PROMPT_TTL_MS = 30 * DAY_MS;
 
 export type HomeModule =
   | { kind: 'ongoingTrip'; itineraries: UserItinerary[] }
   | { kind: 'completedTrip'; itineraries: CompletedTrip[]; demoted: boolean }
   | { kind: 'nextTrip'; itineraries: UserItinerary[] }
   | { kind: 'continueEditing'; itineraries: UserItinerary[] }
+  | { kind: 'reviewPurchase'; purchases: PurchasedItineraryView[] }
   | { kind: 'continueShopping'; itineraries: PublicItinerarySearchRow[] }
   | { kind: 'recentlyViewed'; itineraries: PublicItinerarySearchRow[] };
 
@@ -51,11 +55,13 @@ export interface HomeTripContext {
   purchasedItineraryIds: ReadonlySet<string>;
   /** Dias que têm pelo menos 1 atividade, por roteiro. */
   activityDaysByItinerary: ReadonlyMap<string, ReadonlySet<number>>;
-  /** `completedTrip:<id>` → ISO da primeira exibição. */
+  /** `completedTrip:<id>` → ISO da primeira exibição; `reviewPurchaseDismissed:<id>` → X do card. */
   impressions: ReadonlyMap<string, string>;
   /** Roteiros com feedback já enviado. */
   feedbackItineraryIds: ReadonlySet<string>;
   pendingCheckouts: readonly PendingCheckout[];
+  /** Compras do usuário (histórico): as concluídas saem das listas de compra e pedem avaliação. */
+  purchases: readonly PurchasedItineraryView[];
   recentlyViewed: readonly RecentlyViewedEntry[];
   /** Roteiros à venda ativos (disponíveis), por id. */
   activeListings: ReadonlyMap<string, PublicItinerarySearchRow>;
@@ -181,18 +187,33 @@ export function resolveHomeModules(
     })
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
 
-  // 5. Continue comprando: checkout pendente, retomado há menos de 7 dias, roteiro disponível
-  //    e que não seja do próprio usuário (roteiro próprio não se compra).
+  // Roteiros já comprados (pagamento confirmado no servidor): nunca aparecem para comprar de
+  // novo, mesmo que a sessão de checkout não tenha sido encerrada pelo app.
+  const paid = ctx.purchases.filter((p) => p.status === 'paid');
+  const boughtIds = new Set(paid.map((p) => p.itineraryId));
+  const canBuy = (it: PublicItinerarySearchRow | undefined): it is PublicItinerarySearchRow =>
+    !!it && it.userId !== ctx.userId && !boughtIds.has(it.id);
+
+  // 5a. Avalie sua compra: compra concluída, ainda sem avaliação, há menos de 30 dias e não
+  //     dispensada no X. Ocupa o lugar do "Finalize sua compra". Mais recente primeiro.
+  const toReview = paid
+    .filter((p) => p.rating === null)
+    .filter((p) => !ctx.impressions.has(`reviewPurchaseDismissed:${p.itineraryId}`))
+    .filter((p) => now.getTime() - new Date(p.purchaseDate).getTime() < REVIEW_PROMPT_TTL_MS)
+    .sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
+
+  // 5b. Continue comprando: checkout pendente, retomado há menos de 7 dias, roteiro disponível,
+  //     ainda não comprado e que não seja do próprio usuário (roteiro próprio não se compra).
   const shopping = [...ctx.pendingCheckouts]
     .filter((c) => now.getTime() - new Date(c.updatedAt).getTime() < CHECKOUT_TTL_MS)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map((c) => ctx.activeListings.get(c.itineraryId))
-    .filter((it): it is PublicItinerarySearchRow => !!it && it.userId !== ctx.userId);
+    .filter(canBuy);
 
-  // 6. Vistos recentemente: últimos 30 dias, disponíveis, mais recente primeiro.
+  // 6. Vistos recentemente: últimos 30 dias, disponíveis, ainda não comprados, mais recente primeiro.
   const viewed = ctx.recentlyViewed
     .map((v) => ctx.activeListings.get(v.itineraryId))
-    .filter((it): it is PublicItinerarySearchRow => !!it && it.userId !== ctx.userId);
+    .filter(canBuy);
 
   // Prioridade + remoção de duplicidades: cada roteiro fica só no módulo de maior prioridade.
   const used = new Set<string>();
@@ -202,19 +223,21 @@ export function resolveHomeModules(
     return result;
   };
   const tripId = (t: CompletedTrip) => t.itinerary.id;
-  const rowId = (it: { id: string }) => it.id;
+  const rowId = <T extends { id: string }>(it: T) => it.id;
+  const purchaseId = (p: PurchasedItineraryView) => p.itineraryId;
 
   const candidates: HomeModule[] = [
     { kind: 'ongoingTrip', itineraries: unique(ongoing, rowId) },
     { kind: 'completedTrip', itineraries: unique(completed.active, tripId), demoted: false },
     { kind: 'nextTrip', itineraries: unique(next, rowId) },
     { kind: 'continueEditing', itineraries: unique(editing, rowId, MAX_CONTINUE_EDITING) },
+    { kind: 'reviewPurchase', purchases: unique(toReview, purchaseId) },
     { kind: 'continueShopping', itineraries: unique(shopping, rowId) },
     { kind: 'recentlyViewed', itineraries: unique(viewed, rowId, MAX_RECENTLY_VIEWED) },
     { kind: 'completedTrip', itineraries: unique(completed.demoted, tripId), demoted: true },
   ];
 
   return candidates
-    .filter((module) => module.itineraries.length > 0)
+    .filter((module) => (module.kind === 'reviewPurchase' ? module.purchases : module.itineraries).length > 0)
     .slice(0, MAX_VOLATILE_MODULES);
 }

@@ -89,7 +89,6 @@ export function PaymentSettingsScreen({ onBack }: PaymentSettingsScreenProps) {
   const { account, loading, save } = usePayoutAccount();
   const [view, setView] = useState<View>('summary');
   const [cpf, setCpf] = useState('');
-  const [pixKey, setPixKey] = useState('');
   const [saving, setSaving] = useState(false);
 
   const goBack = () => {
@@ -98,19 +97,13 @@ export function PaymentSettingsScreen({ onBack }: PaymentSettingsScreenProps) {
     else onBack();
   };
 
-  const startCreate = () => { setCpf(''); setPixKey(''); setView('create-cpf'); };
-  const startEdit = () => {
-    if (!account) return;
-    setCpf(formatCpf(account.cpf));
-    setPixKey(account.pixKey);
-    setView('edit-pix');
-  };
+  const startCreate = () => { setCpf(''); setView('create-cpf'); };
 
   const handleConfirm = async () => {
     setSaving(true);
     try {
-      await save({ cpf: onlyDigits(cpf), pixKey });
-      toast.success('Alterações salvas.');
+      await save(onlyDigits(cpf));
+      toast.success('Conta de recebimento cadastrada.');
       setView('summary');
     } catch {
       toast.error('Não foi possível salvar. Tente novamente.');
@@ -126,15 +119,12 @@ export function PaymentSettingsScreen({ onBack }: PaymentSettingsScreenProps) {
     </>
   );
 
-  const reviewCard = <AccountCard name={user.name} cpf={formatCpf(cpf)} pixKey={pixKey.trim()} />;
+  const reviewCard = <AccountCard name={user.name} cpf={formatCpf(cpf)} pixKey={formatCpf(cpf)} />;
 
   // Rodapé de cada passo: botão secundário, botão principal e se o principal está habilitado.
   const footer: Partial<Record<View, { secondary: string; primary: string; enabled: boolean; onPrimary: () => void }>> = {
-    'create-cpf': { secondary: 'Cancelar', primary: 'Continuar', enabled: isValidCpf(cpf), onPrimary: () => setView('create-pix') },
-    'create-pix': { secondary: 'Voltar', primary: 'Continuar', enabled: isValidPixKey(pixKey), onPrimary: () => setView('create-review') },
+    'create-cpf': { secondary: 'Cancelar', primary: 'Continuar', enabled: isValidCpf(cpf), onPrimary: () => setView('create-review') },
     'create-review': { secondary: 'Voltar', primary: 'Confirmar', enabled: !saving, onPrimary: handleConfirm },
-    'edit-pix': { secondary: 'Cancelar', primary: 'Revisar', enabled: isValidPixKey(pixKey) && pixKey.trim() !== (account?.pixKey ?? '').trim(), onPrimary: () => setView('edit-review') },
-    'edit-review': { secondary: 'Voltar', primary: 'Confirmar', enabled: !saving, onPrimary: handleConfirm },
   };
   const bar = footer[view];
   // No Figma, o resumo/estado vazio tem fundo cinza e os passos de cadastro/alteração são brancos.
@@ -154,24 +144,11 @@ export function PaymentSettingsScreen({ onBack }: PaymentSettingsScreenProps) {
             <InfoNote>O CPF informado será vinculado à sua conta WAI e não poderá ser alterado depois.</InfoNote>
           </>
         );
-      case 'create-pix':
-      case 'edit-pix':
-        return (
-          <>
-            {view === 'create-pix' && <StepIndicator step={2} />}
-            {heading('Cadastre sua chave Pix', 'A chave PIX deve estar vinculada ao mesmo CPF informado anteriormente para receber seus pagamentos.')}
-            <div className="mb-4">
-              <FormField required label="Chave PIX" value={pixKey} onChange={setPixKey} placeholder="email@provedor.com.br" />
-            </div>
-            <InfoNote>Você pode alterar sua chave Pix a qualquer momento, desde que esteja vinculada ao CPF cadastrado.</InfoNote>
-          </>
-        );
       case 'create-review':
-      case 'edit-review':
         return (
           <>
-            {view === 'create-review' && <StepIndicator step={3} />}
-            {heading('Revise seus dados', 'Confira seus dados antes de confirmar o cadastro.')}
+            <StepIndicator step={2} />
+            {heading('Revise seus dados', 'Confira seus dados antes de confirmar o cadastro. Seu CPF será a chave Pix para receber os pagamentos.')}
             {reviewCard}
           </>
         );
@@ -217,13 +194,7 @@ export function PaymentSettingsScreen({ onBack }: PaymentSettingsScreenProps) {
           <AccountCard
             name={user.name}
             cpf={maskCpf(account.cpf)}
-            pixKey={account.pixKey}
-            action={
-              <button type="button" onClick={startEdit} className="flex items-center gap-1 text-foreground flex-shrink-0" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
-                Alterar
-                <Icon name="chevron_right" size={16} />
-              </button>
-            }
+            pixKey={maskCpf(account.pixKey)}
           />
         </div>
       </>
