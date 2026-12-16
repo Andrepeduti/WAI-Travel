@@ -29,12 +29,12 @@ export function ItineraryReviewSheet({ item, rating, onRatingChange, onClose }: 
         toast.error('Erro ao enviar avaliação.');
         return;
       }
-      toast.success('Avaliação enviada com sucesso!');
+      toast.success('Obrigada por avaliar este roteiro.');
       // Grava a nota no cache ANTES de fechar o sheet: o card já aparece avaliado, sem esperar refetch.
       await queryClient.cancelQueries({ queryKey: ['user-purchases'] });
       queryClient.setQueryData<PurchasedItineraryView[]>(['user-purchases'], (old) =>
         (old ?? []).map((p) =>
-          p.itineraryId === item.itineraryId ? { ...p, rating, review: comment.trim() } : p,
+          p.itineraryId === item.itineraryId ? { ...p, rating, review: comment.trim(), reviewDate: new Date().toISOString() } : p,
         ),
       );
       queryClient.invalidateQueries({ queryKey: ['user-purchases'] });

@@ -148,6 +148,8 @@ export interface PurchasedItineraryView {
   purchaseDate: string;
   rating: number | null;
   review: string;
+  /** Data da última edição da avaliação (quando houver). */
+  reviewDate?: string;
   transactionId: string;
   paymentMethod: 'pix' | 'card';
   status: 'paid' | 'pending_payment';
@@ -239,6 +241,7 @@ export async function getUserPurchases(): Promise<PurchasedItineraryView[]> {
       purchaseDate: sale.created_at,
       rating: reviewData?.rating || null,
       review: reviewData?.comment || '',
+      reviewDate: reviewData?.updated_at || reviewData?.created_at || undefined,
       transactionId: sale.id.split('-')[0].toUpperCase(),
       paymentMethod: sale.payment_method === 'CARD' ? 'card' : 'pix',
       status: sale.status === 'completed' ? 'paid' : 'pending_payment',

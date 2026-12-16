@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { toast } from 'sonner';
 import { BackButton } from '@/components/ui/BackButton';
@@ -248,40 +248,28 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
                     </button>
                   </div>
                 </div>
+              ) : item.rating !== null ? (
+                <RatedReview rating={item.rating} comment={item.review} date={item.reviewDate} />
               ) : (
                 <div className="flex flex-col gap-3">
-                  {item.rating !== null ? (
-                    <p className="flex items-center gap-2" style={{ fontSize: 16, fontWeight: 600, color: '#141530' }}>
-                      <Icon name="check_circle" size={20} filled style={{ color: '#9DCC36' }} />
-                      Obrigado por avaliar!
-                    </p>
-                  ) : (
-                    <p style={{ fontSize: 16, fontWeight: 600, color: '#141530' }}>Como foi sua experiência?</p>
-                  )}
+                  <p style={{ fontSize: 16, fontWeight: 600, color: '#141530' }}>Como foi sua experiência?</p>
                   <div className="flex items-center gap-2">
                     {[1, 2, 3, 4, 5].map(star => {
-                      // Com o sheet aberto, o card espelha a nota em edição; ao fechar volta à nota salva.
-                      const shown = reviewingId === item.id ? tempRating : (item.rating ?? 0);
-                      const starIcon = (
-                        <Icon
-                          name="star"
-                          size={32}
-                          filled={star <= shown}
-                          style={{ color: star <= shown ? 'hsl(var(--sun-normal))' : '#D9D9D9' }}
-                        />
-                      );
-                      // Já avaliado: estrela estática (sem botão, sem animação de toque).
-                      if (item.rating !== null) {
-                        return <span key={star} className="p-0.5 -m-0.5 select-none">{starIcon}</span>;
-                      }
+                      // Com o sheet aberto, o card espelha a nota em edição; ao fechar volta ao vazio.
+                      const shown = reviewingId === item.id ? tempRating : 0;
                       return (
                         <button
                           key={star}
                           onClick={() => openReview(item, star)}
-                          className="p-0.5 -m-0.5 active:scale-90 transition-transform"
+                          className="active:scale-90 transition-transform"
                           aria-label={`${star} ${star === 1 ? 'estrela' : 'estrelas'}`}
                         >
-                          {starIcon}
+                          <Icon
+                            name="star"
+                            size={24}
+                            filled={star <= shown}
+                            style={{ color: 'hsl(var(--sun-normal))' }}
+                          />
                         </button>
                       );
                     })}
@@ -419,6 +407,74 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
               </button>
             </div>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "12 de jan. 2026" */
+function formatReviewDate(dateStr: string) {
+  const d = new Date(dateStr);
+  const month = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  return `${String(d.getDate()).padStart(2, '0')} de ${month}. ${d.getFullYear()}`;
+}
+
+/**
+ * Avaliação já dada (Review rating pocket – Rated): nota, data e comentário em até 2 linhas
+ * com "Ver mais"/"Ver menos". Sem comentário, mostra só a linha da nota.
+ */
+function RatedReview({ rating, comment, date }: { rating: number; comment: string; date?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const text = comment.trim();
+
+  // "Ver mais" só aparece quando o comentário passa de 2 linhas.
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || expanded) return;
+    const measure = () => setTruncated(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, expanded]);
+
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2" style={{ fontSize: 14, fontWeight: 500, color: '#141530' }}>
+          <span>Sua avaliação</span>
+          <span className="flex items-center gap-1">
+            <Icon name="star" size={16} filled style={{ color: 'hsl(var(--sun-normal))' }} />
+            {rating}
+          </span>
+        </div>
+        {date && (
+          <span className="flex-shrink-0" style={{ fontSize: 12, fontWeight: 500, color: '#646464' }}>
+            {formatReviewDate(date)}
+          </span>
+        )}
+      </div>
+
+      {text && (
+        <div className="flex flex-col items-start gap-2" style={{ fontSize: 12 }}>
+          <p
+            ref={textRef}
+            className={expanded ? 'break-words' : 'line-clamp-2 break-words'}
+            style={{ fontWeight: 500, color: '#646464', lineHeight: 'normal' }}
+          >
+            "{text}"
+          </p>
+          {(truncated || expanded) && (
+            <button
+              onClick={() => setExpanded(v => !v)}
+              style={{ fontWeight: 700, color: '#141530' }}
+            >
+              {expanded ? 'Ver menos' : 'Ver mais'}
+            </button>
+          )}
         </div>
       )}
     </div>

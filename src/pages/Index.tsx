@@ -59,6 +59,8 @@ const BlockedUsersScreen = lazy(() => import('@/components/screens/BlockedUsersS
 const PersonalInfoScreen = lazy(() => import('@/components/screens/PersonalInfoScreen').then(m => ({ default: m.PersonalInfoScreen })));
 const LoginSecurityScreen = lazy(() => import('@/components/screens/LoginSecurityScreen').then(m => ({ default: m.LoginSecurityScreen })));
 const PaymentSettingsScreen = lazy(() => import('@/components/screens/PaymentSettingsScreen').then(m => ({ default: m.PaymentSettingsScreen })));
+const PaymentsHubScreen = lazy(() => import('@/components/screens/PaymentsHubScreen').then(m => ({ default: m.PaymentsHubScreen })));
+const SavedCardsScreen = lazy(() => import('@/components/screens/SavedCardsScreen').then(m => ({ default: m.SavedCardsScreen })));
 const NotificationSettingsScreen = lazy(() => import('@/components/screens/NotificationSettingsScreen').then(m => ({ default: m.NotificationSettingsScreen })));
 const HelpScreen = lazy(() => import('@/components/screens/HelpScreen').then(m => ({ default: m.HelpScreen })));
 const PrivacyPolicyScreen = lazy(() => import('@/components/screens/PrivacyPolicyScreen').then(m => ({ default: m.PrivacyPolicyScreen })));
@@ -95,7 +97,7 @@ const ScreenFallback = () => (
   </div>
 );
 
-type ProfileSubScreen = 'main' | 'profile' | 'user' | 'creator' | 'friend' | 'creator-program' | 'achievements' | 'sales' | 'find-people' | 'top-creators' | 'settings' | 'account' | 'blocked-users' | 'personal-info' | 'login-security' | 'payment-settings' | 'notification-settings' | 'language' | 'help' | 'help-faq' | 'help-center' | 'purchases' | 'subscription' | 'goals' | 'terms-of-use' | 'privacy-policy' | 'refer-friend';
+type ProfileSubScreen = 'main' | 'profile' | 'user' | 'creator' | 'friend' | 'creator-program' | 'achievements' | 'sales' | 'find-people' | 'top-creators' | 'settings' | 'account' | 'blocked-users' | 'personal-info' | 'login-security' | 'payment-settings' | 'payments' | 'saved-cards' | 'notification-settings' | 'language' | 'help' | 'help-faq' | 'help-center' | 'purchases' | 'subscription' | 'goals' | 'terms-of-use' | 'privacy-policy' | 'refer-friend';
 
 const Index = () => {
   const navigate = useNavigate();
@@ -1824,7 +1826,9 @@ const Index = () => {
       'personal-info': { component: <PersonalInfoScreen onBack={wrapBack(() => backFromFirstStepScreen('account'))} /> },
       'goals': { component: <GoalsSettingsScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
       'login-security': { component: <LoginSecurityScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
-      'payment-settings': { component: <PaymentSettingsScreen onBack={wrapBack(() => backFromFirstStepScreen('settings'))} /> },
+      'payments': { component: <PaymentsHubScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onOpenSavedCards={() => setProfileSubScreen('saved-cards')} onOpenPayoutAccount={() => setProfileSubScreen('payment-settings')} /> },
+      'saved-cards': { component: <SavedCardsScreen onBack={wrapBack(() => setProfileSubScreen('payments'))} /> },
+      'payment-settings': { component: <PaymentSettingsScreen onBack={wrapBack(() => backFromFirstStepScreen('payments'))} /> },
       'notification-settings': { component: <NotificationSettingsScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} /> },
       'language': { component: <LanguageScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
       'help': { component: <HelpScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onOpenFAQ={() => setProfileSubScreen('help-faq')} /> },

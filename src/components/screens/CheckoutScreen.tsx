@@ -11,19 +11,18 @@ import { Info } from '@phosphor-icons/react/dist/csr/Info';
 import { Ticket } from '@phosphor-icons/react/dist/csr/Ticket';
 import { X } from '@phosphor-icons/react/dist/csr/X';
 import appleLogo from '@/assets/payment/apple-logo.png';
-import mastercardLogo from '@/assets/payment/mastercard-logo.svg';
 import { BackButton } from '@/components/ui/BackButton';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PixPaymentScreen } from '@/components/screens/PixPaymentScreen';
 import { PurchaseProcessingScreen } from '@/components/screens/PurchaseProcessingScreen';
+import { BrandBadge } from '@/components/payment/BrandBadge';
 import { AbacateCardForm, type AbacateCardFormHandle } from '@/components/payment/AbacateCardForm';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import {
   formatBRL,
   formatCents,
-  deleteSavedCard,
   fetchMyCoupons,
   fetchSavedCards,
   formatCouponDate,
@@ -139,38 +138,6 @@ function Field({
       </div>
       {error && <p className="text-xs mt-1 mb-0" style={{ color: '#D00004' }}>{error}</p>}
     </div>
-  );
-}
-
-/** Selo da bandeira (28×18) como no Figma; bandeiras sem selo próprio mostram o nome. */
-function BrandBadge({ brand }: { brand: string }) {
-  const b = brand.toUpperCase();
-  if (b === 'MASTERCARD') {
-    return (
-      <span className="w-7 h-[18px] rounded border border-[#E7E7EE] bg-white flex items-center justify-center flex-shrink-0 overflow-hidden">
-        <img src={mastercardLogo} alt="Mastercard" width={16} height={12.4} />
-      </span>
-    );
-  }
-  const solid: Record<string, { bg: string; label: string }> = {
-    VISA: { bg: '#1A1F71', label: 'VISA' },
-    ELO: { bg: '#121212', label: 'elo' },
-  };
-  const s = solid[b];
-  if (s) {
-    return (
-      <span
-        className="w-7 h-[18px] rounded flex items-center justify-center flex-shrink-0 overflow-hidden text-[8px] font-bold text-white"
-        style={{ background: s.bg }}
-      >
-        {s.label}
-      </span>
-    );
-  }
-  return (
-    <span className="w-7 h-[18px] rounded border border-[#E7E7EE] bg-white flex items-center justify-center flex-shrink-0">
-      <CreditCard size={14} color="#141530" aria-hidden="true" />
-    </span>
   );
 }
 
@@ -352,7 +319,6 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
 
   /** Escolhe um cartão salvo ou "adicionar novo cartão" (mostra os campos na própria tela). */
   const chooseCard = (value: string) => {
-    setConfirmRemove(false);
     setCardChoice(value);
   };
 
@@ -363,26 +329,6 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
     setCardChoice(hasSavedCards ? savedCards![0].id : NEW_CARD);
   };
 
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const [removing, setRemoving] = useState(false);
-
-  const removeSavedCard = async () => {
-    if (!savedChoice) return;
-    setRemoving(true);
-    try {
-      await deleteSavedCard(savedChoice.id);
-      const rest = (savedCards ?? []).filter((c) => c.id !== savedChoice.id);
-      setSavedCards(rest);
-      setConfirmRemove(false);
-      toast.success('Cartão removido');
-      // Sem cartões salvos, mostra os campos do cartão novo.
-      setCardChoice(rest.length > 0 ? rest[0].id : NEW_CARD);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Não foi possível remover o cartão.');
-    } finally {
-      setRemoving(false);
-    }
-  };
 
   /** Aplica o código digitado ou, quando passado, um dos "Seus cupons". */
   const applyCoupon = async (picked?: string) => {
@@ -620,36 +566,6 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
                               {active && (
                                 <>
                                   {installmentsField}
-                                  {!confirmRemove ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmRemove(true)}
-                                      className="self-start text-xs font-medium underline text-[#646464]"
-                                    >
-                                      Remover este cartão
-                                    </button>
-                                  ) : (
-                                    <div className="flex items-center gap-3 text-xs">
-                                      <span className="text-[#141530]">Remover este cartão?</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => setConfirmRemove(false)}
-                                        disabled={removing}
-                                        className="font-medium text-[#646464]"
-                                      >
-                                        Cancelar
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={removeSavedCard}
-                                        disabled={removing}
-                                        className="font-bold"
-                                        style={{ color: '#D00004' }}
-                                      >
-                                        {removing ? 'Removendo…' : 'Remover'}
-                                      </button>
-                                    </div>
-                                  )}
                                 </>
                               )}
                             </div>

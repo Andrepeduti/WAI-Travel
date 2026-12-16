@@ -25,7 +25,7 @@ export function SettingsScreen({ onBack, onNavigate }: SettingsScreenProps) {
     { key: 'account', icon: 'person', title: 'Minha conta', description: 'Gerencie suas informações pessoais', onClick: () => onNavigate('account') },
     { key: 'notifications', icon: 'notifications', title: 'Notificações', description: 'Selecione quais tipos de notificação você deseja receber', onClick: () => onNavigate('notification-settings') },
     { key: 'subscription', icon: 'workspace_premium', title: 'Assinatura', description: 'Gerencie ou contrate um plano', onClick: () => onNavigate('subscription') },
-    { key: 'payout', icon: 'credit_card', title: 'Conta para recebimento', description: 'Cadastre a conta onde deseja receber seus resgates', warning: !payoutLoading && !payoutAccount, onClick: () => onNavigate('payment-settings') },
+    { key: 'payments', icon: 'credit_card', title: 'Pagamentos e repasses', description: 'Gerencie seus cartões e onde receber pelas vendas', warning: !payoutLoading && !payoutAccount, onClick: () => onNavigate('payments') },
     { key: 'purchases', icon: 'shopping_bag', title: 'Histórico de compras', description: 'Acesse todas as suas compras e pendências de avaliação', onClick: () => onNavigate('purchases') },
   ];
 

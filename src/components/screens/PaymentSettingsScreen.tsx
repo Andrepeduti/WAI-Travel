@@ -17,7 +17,7 @@ interface PaymentSettingsScreenProps {
 type View = 'summary' | 'create-cpf' | 'create-review';
 
 const TITLES: Record<View, string> = {
-  summary: 'Conta de recebimento',
+  summary: 'Conta para recebimento',
   'create-cpf': 'Cadastrar conta',
   'create-review': 'Cadastrar conta',
 };
@@ -127,8 +127,9 @@ export function PaymentSettingsScreen({ onBack }: PaymentSettingsScreenProps) {
     'create-review': { secondary: 'Voltar', primary: 'Confirmar', enabled: !saving, onPrimary: handleConfirm },
   };
   const bar = footer[view];
-  // No Figma, o resumo/estado vazio tem fundo cinza e os passos de cadastro/alteração são brancos.
-  const pageBg = view === 'summary' ? 'bg-[#F3F3F3]' : 'bg-white';
+  // No Figma, o resumo com conta tem fundo cinza; o estado vazio e os passos de cadastro são brancos.
+  const isEmpty = view === 'summary' && !loading && !account;
+  const pageBg = view === 'summary' && !isEmpty ? 'bg-[#F3F3F3]' : 'bg-white';
 
   const renderBody = () => {
     switch (view) {
@@ -160,24 +161,23 @@ export function PaymentSettingsScreen({ onBack }: PaymentSettingsScreenProps) {
   const renderSummary = () => {
     if (loading) return <Skeleton className="h-28 w-full rounded-2xl" />;
     if (!account) {
+      // Estado vazio do Figma: mascote "pensando", texto e botão contornado, centralizados na tela.
       return (
-        <div className="flex flex-col items-center text-center pt-24">
-          <img src="/paymentRecive.png" alt="" className="w-40 h-auto mb-6" />
-          <h2 className="text-foreground mb-2" style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--font-weight-bold)' }}>Nenhuma conta cadastrada</h2>
-          <p className="text-muted-foreground mb-6 max-w-[280px]" style={{ fontSize: '14px' }}>
-            Cadastre seus dados bancários para receber os valores das suas vendas de roteiros.
-          </p>
+        <div className="flex flex-col items-center justify-center gap-6 text-center" style={{ minHeight: 'calc(100dvh - 180px)' }}>
+          <div className="flex flex-col items-center gap-4">
+            <img src="/MascotePensando.svg" alt="" width={101} height={152} className="w-[101px] h-[152px]" />
+            <div className="flex flex-col items-center gap-2">
+              <h2 style={{ fontSize: 18, fontWeight: 600, color: '#171F2C' }}>Nenhuma conta cadastrada</h2>
+              <p className="max-w-[293px]" style={{ fontSize: 14, fontWeight: 500, color: '#7F7F7F', lineHeight: 1.45 }}>
+                Cadastre seus dados bancários para receber os valores das suas vendas de roteiros.
+              </p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={startCreate}
-            className="btn-outline h-12 gap-2"
-            style={{
-              padding: '12px 16px 12px 24px',
-              borderRadius: '16px',
-              borderColor: 'hsl(var(--foreground))',
-              fontSize: 'var(--text-base)',
-              fontWeight: 'var(--font-weight-semibold)',
-            }}
+            className="min-h-12 px-6 py-3 rounded-2xl border border-[#141530] bg-transparent active:scale-95 transition-transform"
+            style={{ fontSize: 16, fontWeight: 700, color: '#141530' }}
           >
             Adicionar conta bancária
           </button>
