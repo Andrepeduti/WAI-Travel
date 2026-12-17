@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { FollowListScreen } from '@/components/screens/FollowListScreen';
+import { FollowListRowsSkeleton, FollowListScreen } from '@/components/screens/FollowListScreen';
+import { Skeleton } from '@/components/ui/skeleton';
 import { BackButton } from '@/components/ui/BackButton';
 import { getProfileByUsername, getProfileByUserId } from '@/lib/profilesApi';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSafeBack } from '@/hooks/useSafeBack';
+import { formatHandle } from '@/types/profile';
 
 interface FollowListPageProps {
   initialTab: 'followers' | 'following';
@@ -18,17 +20,9 @@ const FollowListPage = ({ initialTab }: FollowListPageProps) => {
   const params = useParams<{ username?: string }>();
   const passed = (location.state as { friend?: { userId?: string; username?: string; name?: string; followers?: string | number; following?: number } } | null)?.friend;
 
-  const formatLabel = (val: string) => {
-    if (!val || val === 'Perfil' || val.includes(' ')) return val;
-    return val.startsWith('@') ? val : `@${val}`;
-  };
-
   const [resolved, setResolved] = useState<{ userId: string; label: string } | null>(() => {
-    if (passed?.userId) {
-      const label = passed.username ? formatLabel(passed.username) : (passed.name || 'Perfil');
-      return { userId: passed.userId, label };
-    }
-    return null;
+    if (!passed?.userId) return null;
+    return { userId: passed.userId, label: passed.name || formatHandle(passed.username ?? '') || 'Perfil' };
   });
   const [loading, setLoading] = useState(!resolved);
   const [notFound, setNotFound] = useState(false);
@@ -40,7 +34,7 @@ const FollowListPage = ({ initialTab }: FollowListPageProps) => {
       if (!params.username && user?.id) {
         const p = await getProfileByUserId(user.id);
         if (cancelled) return;
-        if (p) setResolved({ userId: p.userId!, label: p.username });
+        if (p) setResolved({ userId: p.userId, label: p.name });
         else setNotFound(true);
         setLoading(false);
         return;
@@ -49,7 +43,7 @@ const FollowListPage = ({ initialTab }: FollowListPageProps) => {
       if (!handle) { setNotFound(true); setLoading(false); return; }
       const p = await getProfileByUsername(handle);
       if (cancelled) return;
-      if (p?.userId) setResolved({ userId: p.userId, label: p.username });
+      if (p?.userId) setResolved({ userId: p.userId, label: p.name });
       else if (!resolved) setNotFound(true);
       setLoading(false);
     })();
@@ -59,18 +53,16 @@ const FollowListPage = ({ initialTab }: FollowListPageProps) => {
 
   if (loading && !resolved) {
     return (
-      <div className="min-h-screen bg-background w-full">
-        <div className="w-full bg-background min-h-screen flex flex-col" style={{ minHeight: '100dvh' }}>
-          <div className="sticky z-20 bg-background border-b border-border px-4 flex items-center gap-3" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
-            <BackButton onClick={goBack} />
-            <div className="flex-1 min-w-0">
-              <p className="text-foreground truncate" style={{ fontSize: 15, fontWeight: 700 }}></p>
-            </div>
-          </div>
-          <div className="flex-1 flex items-center justify-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-          </div>
+      <div className="flex min-h-[100dvh] w-full flex-col bg-[#F3F3F3]">
+        <div className="flex items-center gap-3 px-4 pb-3" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
+          <BackButton onClick={goBack} />
+          <Skeleton className="h-6 w-40" />
         </div>
+        <div className="px-4">
+          <Skeleton className="h-12 w-full rounded-full" />
+          <Skeleton className="mt-3 h-12 w-full rounded-2xl" />
+        </div>
+        <FollowListRowsSkeleton />
       </div>
     );
   }

@@ -148,7 +148,7 @@ export function useRecommendedItineraries(limit = 10) {
                     // Países visitados pelo usuário
                     userId
                         ? supabase
-                            .from('visited_countries')
+                            .from('visited_places')
                             .select('country_code')
                             .eq('user_id', userId)
                             .then(({ data }) => data ?? [])

@@ -13,9 +13,10 @@ import { AppSplash } from "./components/splash/AppSplash";
 
 const Index = lazy(() => import("./pages/Index"));
 const NotFound = lazy(() => import("./pages/NotFound"));
-const UserPage = lazy(() => import("./pages/UserPage"));
 const FriendProfilePage = lazy(() => import("./pages/FriendProfilePage"));
 const FollowListPage = lazy(() => import("./pages/FollowListPage"));
+const CreatorItinerariesPage = lazy(() => import("./pages/CreatorItinerariesPage"));
+const VisitedPlacesPage = lazy(() => import("./pages/VisitedPlacesPage"));
 const AuthPage = lazy(() => import("./pages/AuthPage"));
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
 const TmpCreatorDonePreview = lazy(() => import("./pages/TmpCreatorDonePreview")); // TMP-PREVIEW
@@ -54,11 +55,14 @@ const App = () => (
                     <Route path="/erro" element={<NotFound />} />
                     <Route path="/" element={<Navigate to="/home" replace />} />
                     <Route path="/home" element={<RequireOnboarding><Index /></RequireOnboarding>} />
-                    <Route path="/user" element={<RequireOnboarding><UserPage /></RequireOnboarding>} />
                     <Route path="/profile" element={<RequireOnboarding><FriendProfilePage /></RequireOnboarding>} />
                     <Route path="/u/:username" element={<RequireOnboarding><FriendProfilePage /></RequireOnboarding>} />
                     <Route path="/u/:username/seguidores" element={<RequireOnboarding><FollowListPage initialTab="followers" /></RequireOnboarding>} />
                     <Route path="/u/:username/seguindo" element={<RequireOnboarding><FollowListPage initialTab="following" /></RequireOnboarding>} />
+                    <Route path="/u/:username/roteiros" element={<RequireOnboarding><CreatorItinerariesPage /></RequireOnboarding>} />
+                    <Route path="/u/:username/lugares" element={<RequireOnboarding><VisitedPlacesPage /></RequireOnboarding>} />
+                    <Route path="/me/lugares" element={<RequireOnboarding><VisitedPlacesPage /></RequireOnboarding>} />
+                    <Route path="/me/roteiros" element={<RequireOnboarding><CreatorItinerariesPage /></RequireOnboarding>} />
                     <Route path="/me/seguidores" element={<RequireOnboarding><FollowListPage initialTab="followers" /></RequireOnboarding>} />
                     <Route path="/me/seguindo" element={<RequireOnboarding><FollowListPage initialTab="following" /></RequireOnboarding>} />
                     <Route path="/r/:datasetId" element={<RequireOnboarding><SharedItineraryPage /></RequireOnboarding>} />

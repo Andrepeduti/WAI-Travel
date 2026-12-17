@@ -703,14 +703,16 @@ export interface PublicItinerarySearchRow extends UserItinerary {
 }
 
 
-export async function listPublicItineraries(limit = 200): Promise<PublicItinerarySearchRow[]> {
-  const { data, error } = await supabase
+export async function listPublicItineraries(limit = 200, sellerId?: string): Promise<PublicItinerarySearchRow[]> {
+  let query = supabase
     .from('itinerary_store_listing')
     .select('*, itineraries(*)')
     .eq('status', 'active')
     .order('published_at', { ascending: false })
     .limit(limit);
-    
+  if (sellerId) query = query.eq('seller_id', sellerId);
+  const { data, error } = await query;
+
   if (error) {
     console.error('[itinerariesApi] listPublicItineraries failed', error);
     return [];

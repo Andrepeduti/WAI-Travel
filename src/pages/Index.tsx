@@ -16,7 +16,7 @@ import { CreateBottomSheet } from '@/components/travel/CreateBottomSheet';
 import { SuccessToast } from '@/components/travel/SuccessToast';
 
 // Type-only imports for lazy-loaded screens (zero runtime cost).
-import type { FriendProfileData } from '@/components/screens/FriendProfileScreen';
+import type { ProfileSeed } from '@/hooks/useProfileData';
 import type { ItineraryFormData } from '@/components/travel/CreateItinerarySheet';
 import type { DisplayItinerary } from '@/components/screens/DestinationItinerariesScreen';
 import type { CreatorProfileData } from '@/components/screens/CreatorProfileScreen';
@@ -29,10 +29,9 @@ const AIAssistantScreen = lazy(() => import('@/components/screens/AIAssistantScr
 const AIHistoryScreen = lazy(() => import('@/components/screens/AIHistoryScreen').then(m => ({ default: m.AIHistoryScreen })));
 const MarketplaceItineraryScreen = lazy(() => import('@/components/screens/MarketplaceItineraryScreen').then(m => ({ default: m.MarketplaceItineraryScreen })));
 const CreatorItineraryDashboardScreen = lazy(() => import('@/components/screens/CreatorItineraryDashboardScreen').then(m => ({ default: m.CreatorItineraryDashboardScreen })));
-const ProfileScreen = lazy(() => import('@/components/screens/ProfileScreen').then(m => ({ default: m.ProfileScreen })));
-const UserProfileScreen = lazy(() => import('@/components/screens/UserProfileScreen').then(m => ({ default: m.UserProfileScreen })));
+const OwnProfileView = lazy(() => import('@/components/profile/OwnProfileView').then(m => ({ default: m.OwnProfileView })));
+const VisitorProfileView = lazy(() => import('@/components/profile/VisitorProfileView').then(m => ({ default: m.VisitorProfileView })));
 const CreatorDashboardScreen = lazy(() => import('@/components/screens/CreatorDashboardScreen').then(m => ({ default: m.CreatorDashboardScreen })));
-const FriendProfileScreen = lazy(() => import('@/components/screens/FriendProfileScreen').then(m => ({ default: m.FriendProfileScreen })));
 const CreatorProgramScreen = lazy(() => import('@/components/screens/CreatorProgramScreen').then(m => ({ default: m.CreatorProgramScreen })));
 const AchievementsScreen = lazy(() => import('@/components/screens/AchievementsScreen').then(m => ({ default: m.AchievementsScreen })));
 const ItinerarySalesDetailScreen = lazy(() => import('@/components/screens/ItinerarySalesDetailScreen').then(m => ({ default: m.ItinerarySalesDetailScreen })));
@@ -56,7 +55,7 @@ const ItineraryListScreen = lazy(() => import('@/components/screens/ItineraryLis
 const SettingsScreen = lazy(() => import('@/components/screens/SettingsScreen').then(m => ({ default: m.SettingsScreen })));
 const AccountSettingsScreen = lazy(() => import('@/components/screens/AccountSettingsScreen').then(m => ({ default: m.AccountSettingsScreen })));
 const BlockedUsersScreen = lazy(() => import('@/components/screens/BlockedUsersScreen').then(m => ({ default: m.BlockedUsersScreen })));
-const PersonalInfoScreen = lazy(() => import('@/components/screens/PersonalInfoScreen').then(m => ({ default: m.PersonalInfoScreen })));
+const EditProfileScreen = lazy(() => import('@/components/screens/EditProfileScreen').then(m => ({ default: m.EditProfileScreen })));
 const LoginSecurityScreen = lazy(() => import('@/components/screens/LoginSecurityScreen').then(m => ({ default: m.LoginSecurityScreen })));
 const PaymentSettingsScreen = lazy(() => import('@/components/screens/PaymentSettingsScreen').then(m => ({ default: m.PaymentSettingsScreen })));
 const PaymentsHubScreen = lazy(() => import('@/components/screens/PaymentsHubScreen').then(m => ({ default: m.PaymentsHubScreen })));
@@ -225,8 +224,16 @@ const Index = () => {
       openItineraryForPublish?: UserItinerary; 
       openCollaboratorItineraryId?: string;
       openUserPublicItinerary?: UserItinerary;
+      openOwnProfile?: boolean;
       fromStandaloneProfile?: boolean;
     } | null;
+    // Abre "meu perfil" (ex.: ao acessar o próprio /u/:username).
+    if (state?.openOwnProfile) {
+      setActiveTab('home');
+      setProfileSubScreen('user');
+      navigate(location.pathname, { replace: true, state: {} });
+      return;
+    }
     if (state?.openCreateItinerary) {
       tryOpenItinerarySheet();
       // Limpa o state para não reabrir em re-renderizações
@@ -355,7 +362,7 @@ const Index = () => {
   const [showDuplicateSuccessToast, setShowDuplicateSuccessToast] = useState(false);
   const [purchasedItineraryId, setPurchasedItineraryId] = useState<number | null>(null);
   const [selectedCreator, setSelectedCreator] = useState<CreatorProfileData | null>(null);
-  const [selectedFriend, setSelectedFriend] = useState<FriendProfileData | null>(null);
+  const [selectedFriend, setSelectedFriend] = useState<ProfileSeed | null>(null);
   const [showSimilarTravelers, setShowSimilarTravelers] = useState(false);
   const [itineraryList, setItineraryList] = useState<{ title: string; items: ItineraryListItem[] } | null>(null);
 
@@ -913,9 +920,6 @@ const Index = () => {
       username: person.username || person.name.toLowerCase().replace(/\s+/g, ''),
       location: person.location || '',
       avatar: person.avatar || '',
-      following: 0,
-      followers: '0',
-      countries: [],
     });
     setProfileSubScreen('friend');
   };
@@ -1036,9 +1040,6 @@ const Index = () => {
                 username: traveler.username || traveler.name.toLowerCase().replace(/\s+/g, ''),
                 location: traveler.city || '',
                 avatar: traveler.avatar || '',
-                following: 0,
-                followers: '0',
-                countries: [],
               });
               setShowSimilarTravelers(false);
               setActiveTab('home');
@@ -1684,25 +1685,11 @@ const Index = () => {
     );
   }
 
+  // Meu perfil é a raiz da aba "Perfil": renderizado no retorno principal, com a navbar visível.
+  const showOwnProfile = activeTab === 'home' && (profileSubScreen === 'user' || profileSubScreen === 'profile');
+
   // Profile sub-screens
-  if (activeTab === 'home' && profileSubScreen !== 'main') {
-    if (profileSubScreen === 'profile' || profileSubScreen === 'user') {
-      return (
-        <div className="min-h-screen bg-background w-full">
-          <div className="w-full bg-background min-h-screen overflow-x-clip">
-            <UserProfileScreen
-              onBack={wrapBack(() => setProfileSubScreen('main'))}
-              onEditProfile={() => setProfileSubScreen('personal-info')}
-              onViewCreatorProgram={() => { setCreatorProgramOrigin('profile'); setProfileSubScreen('creator-program'); }}
-              onChatClick={() => setShowChat(true)}
-              onFindPeople={() => setProfileSubScreen('find-people')}
-              onSettings={() => setProfileSubScreen('settings')}
-              onPublicItineraryClick={(it) => { setProfileSubScreen('main'); setCreatorDashboardItinerary(it); }}
-            />
-          </div>
-        </div>
-      );
-    }
+  if (activeTab === 'home' && profileSubScreen !== 'main' && !showOwnProfile) {
     if (profileSubScreen === 'creator') {
       return (
         <div className="min-h-screen bg-background w-full">
@@ -1720,17 +1707,14 @@ const Index = () => {
       return (
         <div className="min-h-screen bg-background w-full">
           <div className="w-full bg-background min-h-screen overflow-x-clip">
-            <FriendProfileScreen
-              friend={selectedFriend}
+            <VisitorProfileView
+              userId={selectedFriend.userId}
+              username={selectedFriend.username}
+              seed={selectedFriend}
               onBack={wrapBack(() => { setProfileSubScreen('main'); setSelectedFriend(null); })}
-              onChat={() => { setProfileSubScreen('main'); setSelectedFriend(null); setShowChat(true); }}
-              onItineraryClick={(id, userItinerary) => {
+              onItineraryClick={(itinerary) => {
                 setNavigatedFromFriendProfile(true);
-                if (userItinerary) {
-                  handleUserPublicItineraryClick(userItinerary);
-                } else {
-                  handleItineraryClick(id as number);
-                }
+                handleUserPublicItineraryClick(itinerary);
               }}
             />
           </div>
@@ -1823,7 +1807,7 @@ const Index = () => {
         />
       },
       'blocked-users': { component: <BlockedUsersScreen onBack={wrapBack(() => setProfileSubScreen('account'))} /> },
-      'personal-info': { component: <PersonalInfoScreen onBack={wrapBack(() => backFromFirstStepScreen('account'))} /> },
+      'personal-info': { component: <EditProfileScreen onBack={wrapBack(() => backFromFirstStepScreen('account'))} /> },
       'goals': { component: <GoalsSettingsScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
       'login-security': { component: <LoginSecurityScreen onBack={wrapBack(() => setProfileSubScreen('user'))} /> },
       'payments': { component: <PaymentsHubScreen onBack={wrapBack(() => setProfileSubScreen('settings'))} onOpenSavedCards={() => setProfileSubScreen('saved-cards')} onOpenPayoutAccount={() => setProfileSubScreen('payment-settings')} /> },
@@ -1863,7 +1847,17 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background w-full relative overflow-x-clip">
-      {activeTab === 'home' && (
+      {showOwnProfile && (
+        <Suspense fallback={<ScreenFallback />}>
+          <OwnProfileView
+            onEditProfile={() => setProfileSubScreen('personal-info')}
+            onOpenSettings={() => setProfileSubScreen('settings')}
+            onItineraryClick={(it) => { setProfileSubScreen('main'); setCreatorDashboardItinerary(it); }}
+            onPublishItinerary={() => { setCreatorProgramOrigin('profile'); setProfileSubScreen('creator-program'); }}
+          />
+        </Suspense>
+      )}
+      {activeTab === 'home' && !showOwnProfile && (
         <HomeScreen
           entranceHold={!navReady}
           onFirstStepClick={handleFirstStepClick}
