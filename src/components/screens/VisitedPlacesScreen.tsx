@@ -4,6 +4,7 @@ import { PlaceDetailView } from '@/components/places/PlaceDetailView';
 import { PlaceFormSheet } from '@/components/places/PlaceFormSheet';
 import { PlaceListItem } from '@/components/places/PlaceListItem';
 import { PlacesProgressCard } from '@/components/places/PlacesProgressCard';
+import { ShareJourneyScreen } from '@/components/places/ShareJourneyScreen';
 import { GlobeShimmer, VisitedMap } from '@/components/places/VisitedMap';
 import { VisitedMapPreview } from '@/components/places/VisitedMapPreview';
 import { BackButton } from '@/components/ui/BackButton';
@@ -12,6 +13,7 @@ import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { Icon } from '@/components/ui/Icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { VisitedPlacesStats } from '@/hooks/useVisitedPlaces';
+import { useShareMiniatures } from '@/hooks/useShareMiniatures';
 import { removeVisitedPlace } from '@/lib/visitedPlacesApi';
 import { cn } from '@/lib/utils';
 import type { VisitedPlace } from '@/types/visitedPlace';
@@ -44,6 +46,8 @@ export function VisitedPlacesScreen({ places, stats, loading, isOwner, firstName
   const [editing, setEditing] = useState<VisitedPlace | null>(null);
   const [removing, setRemoving] = useState<VisitedPlace | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const miniatures = useShareMiniatures(places, stats, places.length > 0);
 
   const countryChips = useMemo(() => {
     const counts = new Map<string, { name: string; count: number }>();
@@ -60,14 +64,6 @@ export function VisitedPlacesScreen({ places, stats, loading, isOwner, firstName
   const filtering = !!search.trim() || !!country;
   const visible = expanded || filtering ? filtered : filtered.slice(0, PAGE_SIZE);
   const hidden = filtered.length - visible.length;
-
-  const share = async () => {
-    const text = `Já explorei ${stats.percent}% do mundo: ${stats.places} lugares em ${stats.countries} países. Meus lugares no WAI!`;
-    try {
-      if (navigator.share) await navigator.share({ text });
-      else { await navigator.clipboard.writeText(text); toast.success('Texto copiado'); }
-    } catch { /* compartilhamento cancelado */ }
-  };
 
   const confirmRemove = async () => {
     if (!removing) return;
@@ -122,6 +118,10 @@ export function VisitedPlacesScreen({ places, stats, loading, isOwner, firstName
     </>
   );
 
+  if (sharing) {
+    return <ShareJourneyScreen places={places} stats={stats} onBack={() => setSharing(false)} />;
+  }
+
   if (detailPlace) {
     return (
       <>
@@ -168,7 +168,11 @@ export function VisitedPlacesScreen({ places, stats, loading, isOwner, firstName
           ) : (
             <VisitedMap places={places} focusCountry={country} onPlaceClick={setDetail} className="mx-auto mt-3 h-[340px] w-full" />
           )}
-          <p className="mb-1 text-center text-[12px] text-muted-foreground">Arraste para girar</p>
+          <div className="mb-1 flex justify-center">
+            <span className="rounded-full border border-[#E7E7EE] bg-white/90 px-[10px] py-1 text-[12px] font-normal text-[#646464]">
+              ↔ Arraste para girar
+            </span>
+          </div>
         </>
       ) : (
         <div className="mt-3 px-4">
@@ -181,7 +185,7 @@ export function VisitedPlacesScreen({ places, stats, loading, isOwner, firstName
       )}
 
       <div className="flex flex-col gap-4 px-4 pt-3">
-        {loading ? <Skeleton className="h-40 w-full rounded-2xl" /> : <PlacesProgressCard stats={stats} onShare={places.length ? share : undefined} />}
+        {loading ? <Skeleton className="h-40 w-full rounded-2xl" /> : <PlacesProgressCard stats={stats} miniatures={miniatures} onShare={places.length ? () => setSharing(true) : undefined} />}
 
         <h2 className="text-[18px] font-semibold text-[#141530]">Lugares visitados</h2>
 

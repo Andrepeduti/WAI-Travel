@@ -1,5 +1,4 @@
 import { InstagramLogo, Link as LinkIcon } from '@phosphor-icons/react';
-import { Icon } from '@/components/ui/Icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { formatCount } from '@/lib/formatCount';
@@ -58,12 +57,11 @@ export function ProfileHeaderCard({
           <div className="flex items-center gap-2">
             <h1 className="truncate text-[18px] font-semibold text-[#141530]">{profile.name}</h1>
             {profile.isCreator && (
-              <span
-                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#F4C430]"
-                aria-label="Criador"
-              >
-                <Icon name="workspace_premium" size={14} className="text-[#141530]" />
-              </span>
+              <img
+                src="/selos/selo-WAI-initial-creators.svg"
+                alt="Criador inicial WAI"
+                className="h-[26px] w-[26px] flex-shrink-0"
+              />
             )}
           </div>
           <div className="mt-2 flex items-center gap-4 text-[14px] text-[#4A4B63]">

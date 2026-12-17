@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { X } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Icon } from '@/components/ui/Icon';
@@ -215,7 +216,7 @@ export function PlaceFormSheet({ open, place, onClose, onSaved }: PlaceFormSheet
                     onClick={() => patch({ photos: draft.photos.filter((p) => p !== url) })}
                     className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#141530] text-white"
                   >
-                    <Icon name="close" size={12} />
+                    <X size={12} weight="bold" color="#FFFFFF" />
                   </button>
                 </div>
               ))}
