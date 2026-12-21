@@ -74,7 +74,7 @@ const GoalsSettingsScreen = lazy(() => import('@/components/screens/GoalsSetting
 import { useCreatorStatus } from '@/hooks/useUserGoals';
 import { addOptimisticItinerary, buildOptimisticItinerary, removeOptimisticItinerary, replaceOptimisticItinerary, useMyItineraries } from '@/hooks/use-my-itineraries';
 import { type UserItinerary } from '@/components/screens/TripsScreen';
-import { createItinerary, updateItinerary, deleteItinerary, getUserItineraryById } from '@/lib/itinerariesApi';
+import { createItinerary, updateItinerary, deleteItinerary, getUserItineraryById, getBuyerCopy } from '@/lib/itinerariesApi';
 import { describeNotification, type NotificationTarget } from '@/lib/notificationCatalog';
 import { onPushOpen } from '@/lib/pushNotifications';
 import { supabase } from '@/integrations/supabase/client';
@@ -1016,6 +1016,13 @@ const Index = () => {
       case 'itinerary':
         setNavigatedFromNotifications(true);
         openUserItineraryById(target.itineraryId);
+        break;
+      case 'purchased':
+        setNavigatedFromNotifications(true);
+        getBuyerCopy(target.itineraryId).then((copy) => {
+          if (copy) handleUserItineraryClick(copy);
+          else setProfileSubScreen('purchases');
+        });
         break;
       case 'listing':
         setNavigatedFromNotifications(true);

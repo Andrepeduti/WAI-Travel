@@ -35,6 +35,8 @@ export type NotificationCategory =
 export type NotificationTarget =
   /** Roteiro pessoal (meu, comprado ou colaborativo). */
   | { kind: 'itinerary'; itineraryId: string }
+  /** Roteiro comprado: `itineraryId` é o roteiro da loja; abre a cópia de quem comprou. */
+  | { kind: 'purchased'; itineraryId: string }
   /** Anúncio do roteiro à venda. */
   | { kind: 'listing'; itineraryId: string; title?: string; cover?: string; authorName?: string; authorAvatar?: string; priceCents?: number }
   /** Painel do roteiro publicado (desempenho/impulsionamento). */
@@ -160,7 +162,7 @@ const SPECS: Record<string, Spec> = {
     category: 'itinerary_purchased',
     text: `Você comprou o roteiro ${quoted(c.title)}.`,
     visual: avatarOr(c.cover, 'bell'),
-    target: itineraryTarget(c),
+    target: c.itineraryId ? { kind: 'purchased', itineraryId: c.itineraryId } : { kind: 'purchases' },
     action: null,
   }),
   pix_expiring: (c) => ({

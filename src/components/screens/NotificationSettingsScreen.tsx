@@ -2,18 +2,9 @@ import { BackButton } from '@/components/ui/BackButton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SettingsToggle } from '@/components/settings/SettingsToggle';
 import { useNotificationPreferences } from '@/hooks/useNotificationPreferences';
-import { enablePush, getPushPermission } from '@/lib/pushNotifications';
+import { enablePush, getPushPermission, syncPushPermission } from '@/lib/pushNotifications';
+import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-
-/** Ligar as notificações também pede a permissão do celular (quando ainda não foi dada). */
-async function ensurePushPermission() {
-  const permission = await getPushPermission();
-  if (permission === 'prompt') {
-    await enablePush();
-  } else if (permission === 'denied') {
-    toast('Para receber no celular, ative as notificações do WAI nos ajustes do aparelho.');
-  }
-}
 
 interface NotificationSettingsScreenProps {
   onBack: () => void;
@@ -65,6 +56,31 @@ const CARD_STYLE = { padding: 24, borderRadius: 16, border: '1px solid #F2F2F2',
 
 export function NotificationSettingsScreen({ onBack }: NotificationSettingsScreenProps) {
   const { enabled, loading, setEnabled, setCategory, isCategoryOn } = useNotificationPreferences();
+  const { user } = useAuth();
+
+  /**
+   * Interruptor geral casado com a permissão do celular:
+   * - desligar: só para de enviar (a permissão do aparelho continua);
+   * - ligar sem permissão ainda pedida: abre o pedido do sistema e fica como a pessoa escolher;
+   * - ligar com permissão negada: continua desligado e explica onde liberar.
+   */
+  const handleMasterToggle = async (value: boolean) => {
+    if (!value) {
+      setEnabled(false);
+      return;
+    }
+    const permission = await getPushPermission();
+    if (permission === 'granted' || permission === 'unsupported') {
+      setEnabled(true);
+      return;
+    }
+    if (permission === 'denied') {
+      toast('Para receber notificações, permita o WAI em Ajustes › Notificações no seu celular.');
+      return;
+    }
+    await enablePush();
+    if (user) await syncPushPermission(user.id);
+  };
 
   return (
     <div className="min-h-[100dvh] bg-[#F3F3F3] pb-10">
@@ -87,10 +103,7 @@ export function NotificationSettingsScreen({ onBack }: NotificationSettingsScree
           ) : (
             <SettingsToggle
               checked={enabled}
-              onCheckedChange={(value) => {
-                setEnabled(value);
-                if (value) void ensurePushPermission();
-              }}
+              onCheckedChange={(value) => void handleMasterToggle(value)}
               ariaLabel="Ativar notificações"
             />
           )}

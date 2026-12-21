@@ -7,7 +7,7 @@
 --
 -- Pré-requisito (uma vez, no SQL Editor — o valor é escolhido por você e nunca vai ao repositório):
 --   select vault.create_secret('<SEGREDO_ALEATORIO>', 'push_webhook_secret');
---   e o MESMO valor em:  supabase secrets set PUSH_WEBHOOK_SECRET=<SEGREDO_ALEATORIO>
+--   (a Edge Function confere esse valor direto no Vault: ver 20261221130000_push_webhook_secret_check.sql)
 -- Sem o segredo no Vault o gatilho não faz nada (a notificação continua sendo gravada).
 CREATE EXTENSION IF NOT EXISTS pg_net;
 

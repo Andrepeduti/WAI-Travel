@@ -86,6 +86,38 @@ export async function unregisterPushToken() {
   if (error) console.error('[push] unregister_push_token failed', error);
 }
 
+/** Disparado quando `notification_preferences` muda fora da tela de Configurações. */
+export const NOTIFICATION_PREFS_CHANGED_EVENT = 'notification-preferences:changed';
+
+const lastPermissionKey = (userId: string) => `wai-push-permission:${userId}`;
+
+/**
+ * Casa o interruptor geral (Configurações › Notificações) com a permissão do celular:
+ * permitiu → ligado; negou → desligado; mudou depois nos ajustes do aparelho → acompanha.
+ * Só age quando a permissão MUDA, então desligar só no app (com permissão dada) é respeitado.
+ * Devolve a permissão atual.
+ */
+export async function syncPushPermission(userId: string): Promise<PushPermission> {
+  const permission = await getPushPermission();
+  if (permission === 'unsupported' || permission === 'prompt') return permission;
+
+  const key = lastPermissionKey(userId);
+  if (localStorage.getItem(key) === permission) return permission;
+
+  const db = supabase as unknown as { from: (table: string) => any };
+  const { error } = await db.from('notification_preferences').upsert(
+    { user_id: userId, enabled: permission === 'granted', updated_at: new Date().toISOString() },
+    { onConflict: 'user_id' },
+  );
+  if (error) {
+    console.error('[push] failed to sync notification preference', error);
+    return permission; // tenta de novo na próxima vez
+  }
+  localStorage.setItem(key, permission);
+  window.dispatchEvent(new Event(NOTIFICATION_PREFS_CHANGED_EVENT));
+  return permission;
+}
+
 /** Ouve toques em push. Entrega na hora um toque que chegou antes (app aberto pelo push). */
 export function onPushOpen(listener: (notificationId: string) => void): () => void {
   openListeners.add(listener);

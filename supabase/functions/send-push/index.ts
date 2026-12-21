@@ -1,5 +1,6 @@
 // Edge Function: send-push
-// Chamada pelo gatilho `trg_notifications_dispatch_push` (pg_net, header x-push-secret) a cada
+// Chamada pelo gatilho `trg_notifications_dispatch_push` (pg_net, header x-push-secret conferido no
+// Vault pela RPC `push_webhook_secret_matches`) a cada
 // notificação nova, ou manualmente com `Authorization: Bearer <SERVICE_ROLE_KEY>`.
 // Corpo: { "notification_id": "<uuid>" }.
 //
@@ -20,10 +21,18 @@ const clip = (value: string, max: number) => (value.length > max ? `${value.slic
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Método não permitido' }, 405);
 
-  const secret = Deno.env.get('PUSH_WEBHOOK_SECRET') ?? '';
+  const admin = adminClient();
+
+  // Gatilho: o segredo é conferido direto no Vault (push_webhook_secret), sem cópia em env.
   const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const isTrigger = secret !== '' && safeEqual(req.headers.get('x-push-secret') ?? '', secret);
   const isAdmin = safeEqual(bearer, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+  let isTrigger = false;
+  const providedSecret = req.headers.get('x-push-secret') ?? '';
+  if (!isAdmin && providedSecret) {
+    const { data, error } = await admin.rpc('push_webhook_secret_matches', { p_secret: providedSecret });
+    if (error) console.error('[send-push] secret check failed', error);
+    isTrigger = data === true;
+  }
   if (!isTrigger && !isAdmin) return json({ error: 'Unauthorized' }, 401);
 
   let notificationId = '';
@@ -33,8 +42,6 @@ Deno.serve(async (req) => {
     /* corpo inválido */
   }
   if (!notificationId) return json({ error: 'notification_id obrigatório' }, 400);
-
-  const admin = adminClient();
 
   const { data: notification, error: notifError } = await admin
     .from('notifications')

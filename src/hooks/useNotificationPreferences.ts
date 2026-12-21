@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { NOTIFICATION_PREFS_CHANGED_EVENT } from '@/lib/pushNotifications';
 
 type PrefsClient = typeof supabase & { from: (table: string) => any };
 
@@ -24,17 +25,25 @@ export function useNotificationPreferences() {
   useEffect(() => {
     if (!user) { setState(DEFAULT_STATE); setLoading(false); return; }
     let cancelled = false;
-    db.from('notification_preferences')
-      .select('enabled, prefs')
-      .eq('user_id', user.id)
-      .maybeSingle()
-      .then(({ data, error }: { data: { enabled: boolean; prefs: Record<string, boolean> } | null; error: unknown }) => {
-        if (cancelled) return;
-        if (error) console.error('[useNotificationPreferences] fetch failed', error);
-        if (data) setState({ enabled: data.enabled, prefs: data.prefs ?? {} });
-        setLoading(false);
-      });
-    return () => { cancelled = true; };
+    const load = () => {
+      db.from('notification_preferences')
+        .select('enabled, prefs')
+        .eq('user_id', user.id)
+        .maybeSingle()
+        .then(({ data, error }: { data: { enabled: boolean; prefs: Record<string, boolean> } | null; error: unknown }) => {
+          if (cancelled) return;
+          if (error) console.error('[useNotificationPreferences] fetch failed', error);
+          if (data) setState({ enabled: data.enabled, prefs: data.prefs ?? {} });
+          setLoading(false);
+        });
+    };
+    load();
+    // A permissão do celular mudou (pedido do sistema ou ajustes do aparelho): recarrega.
+    window.addEventListener(NOTIFICATION_PREFS_CHANGED_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(NOTIFICATION_PREFS_CHANGED_EVENT, load);
+    };
   }, [user]);
 
   const persist = useCallback(async (next: PreferencesState, previous: PreferencesState) => {
