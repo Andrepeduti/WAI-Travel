@@ -2,6 +2,18 @@ import { BackButton } from '@/components/ui/BackButton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SettingsToggle } from '@/components/settings/SettingsToggle';
 import { useNotificationPreferences } from '@/hooks/useNotificationPreferences';
+import { enablePush, getPushPermission } from '@/lib/pushNotifications';
+import { toast } from 'sonner';
+
+/** Ligar as notificações também pede a permissão do celular (quando ainda não foi dada). */
+async function ensurePushPermission() {
+  const permission = await getPushPermission();
+  if (permission === 'prompt') {
+    await enablePush();
+  } else if (permission === 'denied') {
+    toast('Para receber no celular, ative as notificações do WAI nos ajustes do aparelho.');
+  }
+}
 
 interface NotificationSettingsScreenProps {
   onBack: () => void;
@@ -18,6 +30,7 @@ const GROUPS: { title: string; options: NotificationOption[] }[] = [
     title: 'Conta',
     options: [
       { key: 'followers', title: 'Novos seguidores', description: 'Saiba quando alguém começar a seguir você' },
+      { key: 'collaboration', title: 'Colaboração', description: 'Saiba quando compartilharem um roteiro com você ou aceitarem seu convite' },
       { key: 'subscription', title: 'Assinatura', description: 'Receba atualizações sobre sua assinatura' },
     ],
   },
@@ -72,7 +85,14 @@ export function NotificationSettingsScreen({ onBack }: NotificationSettingsScree
           {loading ? (
             <Skeleton className="h-5 w-9 rounded-full" />
           ) : (
-            <SettingsToggle checked={enabled} onCheckedChange={setEnabled} ariaLabel="Ativar notificações" />
+            <SettingsToggle
+              checked={enabled}
+              onCheckedChange={(value) => {
+                setEnabled(value);
+                if (value) void ensurePushPermission();
+              }}
+              ariaLabel="Ativar notificações"
+            />
           )}
         </div>
 

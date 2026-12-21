@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { AuthField } from './AuthField';
 import { GOAL_OPTIONS } from '@/lib/goalOptions';
 import { supabase } from '@/integrations/supabase/client';
+import { trackOnboardingStep } from '@/lib/analyticsTracking';
 import {
   buildUsernameCandidates,
   filterAvailableUsernames,
@@ -112,6 +113,8 @@ export function OnboardingFlow({
   usernameError,
 }: OnboardingFlowProps) {
   const [step, setStep] = useState(initialStep);
+  // Funil do cadastro (portal admin): guarda a tela em que a pessoa está.
+  useEffect(() => { trackOnboardingStep(step); }, [step]);
   const [name, setName] = useState(initialData?.name ?? '');
   const [birthdate, setBirthdate] = useState(initialData?.birthdate ?? '');
   const [gender, setGender] = useState<string | null>(initialData?.gender ?? null);

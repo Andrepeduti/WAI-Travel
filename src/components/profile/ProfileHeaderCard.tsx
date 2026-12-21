@@ -56,7 +56,7 @@ export function ProfileHeaderCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h1 className="truncate text-[18px] font-semibold text-[#141530]">{profile.name}</h1>
-            {profile.isCreator && (
+            {profile.hasBadge && (
               <img
                 src="/selos/selo-WAI-initial-creators.svg"
                 alt="Criador inicial WAI"

@@ -21,8 +21,11 @@ type ProfileRow = {
 };
 
 async function rowToProfileData(row: ProfileRow): Promise<ProfileData> {
-  // `goals` é privado: a flag de criador vem de uma função que expõe só o booleano.
-  const { data: isCreator } = await supabase.rpc('is_profile_creator', { p_user_id: row.user_id });
+  // `goals` e o selo são privados: as flags vêm de funções que expõem só o booleano.
+  const [{ data: isCreator }, { data: hasBadge }] = await Promise.all([
+    supabase.rpc('is_profile_creator', { p_user_id: row.user_id }),
+    supabase.rpc('has_profile_badge', { p_user_id: row.user_id }),
+  ]);
   const username = (row.username || '').replace(/^@/, '');
   return {
     userId: row.user_id,
@@ -39,6 +42,7 @@ async function rowToProfileData(row: ProfileRow): Promise<ProfileData> {
     following: row.following_count ?? 0,
     interests: row.interests ?? [],
     isCreator: isCreator === true,
+    hasBadge: hasBadge === true,
   };
 }
 

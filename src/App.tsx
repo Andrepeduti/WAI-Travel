@@ -10,6 +10,7 @@ import { AuthProvider } from "./contexts/AuthContext";
 import { RequireOnboarding } from "./components/auth/RequireOnboarding";
 import { SwipeBackGesture } from "./components/navigation/SwipeBackGesture";
 import { AppSplash } from "./components/splash/AppSplash";
+import { PushRegistration } from "./components/permissions/PushRegistration";
 
 const Index = lazy(() => import("./pages/Index"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -43,6 +44,7 @@ const App = () => (
             <AppSplash />
             <BrowserRouter>
               <SwipeBackGesture />
+              <PushRegistration />
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>
                     <Route path="/login" element={<AuthPage />} />

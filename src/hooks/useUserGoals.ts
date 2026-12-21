@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { SELL_GOAL_ID } from '@/lib/goalOptions';
+import { CREATOR_ACCESS_QUERY_KEY, USER_GOALS_QUERY_KEY } from '@/lib/queryKeys';
 
-export const USER_GOALS_QUERY_KEY = 'user-goals';
-export const CREATOR_ACCESS_QUERY_KEY = 'creator-access';
+export { CREATOR_ACCESS_QUERY_KEY, USER_GOALS_QUERY_KEY };
 
 /** Objetivos escolhidos no onboarding (profiles.goals): organize | discover | sell. */
 export function useUserGoals() {

@@ -4,6 +4,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useIsSeller } from '@/hooks/useUserGoals';
 import { getProfileByUserId, getProfileByUsername } from '@/lib/profilesApi';
+import { supabase } from '@/integrations/supabase/client';
+import { PROFILE_BADGE_QUERY_KEY, PROFILE_QUERY_KEY } from '@/lib/queryKeys';
 import type { ProfileData } from '@/types/profile';
 
 /** Dados mínimos para exibir o perfil enquanto o completo carrega. */
@@ -24,6 +26,7 @@ const seedToProfile = (seed: ProfileSeed): ProfileData => ({
   following: 0,
   interests: [],
   isCreator: false,
+  hasBadge: false,
 });
 
 /** Meu perfil: sincronizado em tempo real com `profiles`. */
@@ -31,6 +34,17 @@ export function useOwnProfile(): { profile: ProfileData; loading: boolean } {
   const { user: authUser } = useAuth();
   const { user, refresh, loading } = useCurrentUser();
   const isCreator = useIsSeller();
+  const userId = authUser?.id ?? null;
+  const { data: hasBadge } = useQuery({
+    queryKey: [PROFILE_BADGE_QUERY_KEY, userId],
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('has_profile_badge', { p_user_id: userId! });
+      if (error) throw error;
+      return data === true;
+    },
+  });
 
   // Ao voltar de outra tela (ex.: editar perfil) o card mostra os dados mais recentes.
   useEffect(() => { refresh(); }, [refresh]);
@@ -52,6 +66,7 @@ export function useOwnProfile(): { profile: ProfileData; loading: boolean } {
       following: user.following,
       interests: user.interests,
       isCreator,
+      hasBadge: hasBadge === true,
     },
   };
 }
@@ -66,7 +81,7 @@ export function useVisitorProfile(ref: VisitorProfileRef, seed?: ProfileSeed) {
   const key = ref.userId || ref.username || '';
 
   const { data, isLoading } = useQuery({
-    queryKey: ['profile', key],
+    queryKey: [PROFILE_QUERY_KEY, key],
     enabled: !!key,
     staleTime: 30 * 1000,
     queryFn: () => (ref.userId ? getProfileByUserId(ref.userId) : getProfileByUsername(ref.username!)),

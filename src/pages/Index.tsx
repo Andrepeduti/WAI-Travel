@@ -75,6 +75,9 @@ import { useCreatorStatus } from '@/hooks/useUserGoals';
 import { addOptimisticItinerary, buildOptimisticItinerary, removeOptimisticItinerary, replaceOptimisticItinerary, useMyItineraries } from '@/hooks/use-my-itineraries';
 import { type UserItinerary } from '@/components/screens/TripsScreen';
 import { createItinerary, updateItinerary, deleteItinerary, getUserItineraryById } from '@/lib/itinerariesApi';
+import { describeNotification, type NotificationTarget } from '@/lib/notificationCatalog';
+import { onPushOpen } from '@/lib/pushNotifications';
+import { supabase } from '@/integrations/supabase/client';
 import { loadPlannerActivities, loadPlannerTransports } from '@/lib/plannerActivitiesStore';
 import { getItineraryById, getItinerariesByAuthor, setItineraryAuthorOverride, ItineraryDataset } from '@/data/itineraries';
 import waiLogo from '@/assets/wai-logo.png.asset.json';
@@ -989,6 +992,117 @@ const Index = () => {
     setResumeCheckoutId(item.itineraryId);
   };
 
+  /** Roteiro pessoal (meu, comprado ou colaborativo) pelo UUID: usa a lista já carregada ou busca no banco. */
+  const openUserItineraryById = (id: string) => {
+    const found = myItinerariesForLimit.find((it) => it.id === id);
+    if (found) {
+      handleUserItineraryClick(found);
+      return;
+    }
+    getUserItineraryById(id).then((itinerary) => {
+      if (itinerary) handleUserItineraryClick(itinerary);
+      else toast.error('Não foi possível abrir este roteiro.');
+    });
+  };
+
+  /**
+   * Destino de uma notificação (central e push). Contrato em `notificationCatalog.ts`.
+   * O voltar é resolvido pela pilha de navegação (`wrapBack`); `navigatedFromNotifications`
+   * continua valendo para as telas que já consultam essa flag.
+   */
+  const openNotificationTarget = (target: NotificationTarget) => {
+    setShowNotifications(false);
+    switch (target.kind) {
+      case 'itinerary':
+        setNavigatedFromNotifications(true);
+        openUserItineraryById(target.itineraryId);
+        break;
+      case 'listing':
+        setNavigatedFromNotifications(true);
+        openSyntheticMarketplace(target.itineraryId, {
+          title: target.title ?? '',
+          image: target.cover ?? '',
+          rating: 0,
+          places: 0,
+          days: 1,
+          author: target.authorName ?? '',
+          authorImage: target.authorAvatar ?? '',
+          price: (target.priceCents ?? 0) / 100,
+          destinations: [],
+        });
+        break;
+      case 'creator-dashboard':
+        getUserItineraryById(target.itineraryId).then((itinerary) => {
+          if (itinerary) setCreatorDashboardItinerary(itinerary);
+          else toast.error('Não foi possível abrir este roteiro.');
+        });
+        break;
+      case 'profile':
+        openFriendProfile({ userId: target.userId, name: target.name ?? '', avatar: target.avatar });
+        break;
+      case 'own-profile':
+        setActiveTab('home');
+        setProfileSubScreen('user');
+        break;
+      case 'followers':
+        navigate('/me/seguidores');
+        break;
+      case 'sales':
+        setNavigatedFromNotifications(true);
+        setProfileSubScreen('sales');
+        break;
+      case 'plan':
+        setProfileSubScreen('subscription');
+        break;
+      case 'saved-cards':
+        setProfileSubScreen('saved-cards');
+        break;
+      case 'purchases':
+        setProfileSubScreen('purchases');
+        break;
+      case 'refer-friend':
+        setProfileSubScreen('refer-friend');
+        break;
+      case 'my-store':
+        setProfileSubScreen('main');
+        setActiveTab('store');
+        break;
+      case 'review':
+        // A central abre o sheet de avaliação; fora dela (push) leva ao histórico de compras.
+        setProfileSubScreen('purchases');
+        break;
+      case 'none':
+        break;
+    }
+  };
+
+  // Toque num push: busca a notificação, marca como lida e abre o mesmo destino da central.
+  // Sem destino próprio (ex.: dúvidas respondidas por e-mail) abre a central.
+  const openNotificationTargetRef = useRef(openNotificationTarget);
+  openNotificationTargetRef.current = openNotificationTarget;
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    return onPushOpen(async (notificationId) => {
+      const db = supabase as unknown as { from: (table: string) => any };
+      const { data, error } = await db
+        .from('notifications')
+        .select('id, type, title, body, actor_id, metadata, read_at')
+        .eq('id', notificationId)
+        .maybeSingle();
+      if (error) console.error('[push] failed to load notification', error);
+      if (!data) {
+        setShowNotifications(true);
+        return;
+      }
+      if (!data.read_at) {
+        void db.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', data.id);
+      }
+      const { target } = describeNotification(data);
+      if (target.kind === 'none') setShowNotifications(true);
+      else openNotificationTargetRef.current(target);
+    });
+  }, [session?.user?.id]);
+
   const toItineraryListItem = (item: RecommendedItinerary): ItineraryListItem => {
     const badge = getItineraryBadge(item);
     return {
@@ -1562,39 +1676,7 @@ const Index = () => {
         <div className="w-full bg-background min-h-screen overflow-x-clip">
           <NotificationsScreen
             onBack={wrapBack(() => setShowNotifications(false))}
-            onNavigateToItinerary={(id) => {
-              setShowNotifications(false);
-              if (typeof id === 'string') {
-                const found = myItinerariesForLimit.find(it => it.id === id);
-                if (found) {
-                  handleUserItineraryClick(found);
-                } else {
-                  const fallbackFormData: ItineraryFormData = {
-                    destinations: ['Carregando...'],
-                    startDate: new Date(),
-                    endDate: new Date(),
-                    invitedFriends: [],
-                    tripName: 'Roteiro Compartilhado',
-                    coverImage: '',
-                    isPublic: false,
-                    priceCents: 0
-                  };
-                  setActiveUserItineraryId(id);
-                  setNewItineraryData(fallbackFormData);
-                  setActiveUserItineraryDataset(null);
-                  setActiveUserItineraryIsPurchased(false);
-                  setCreatorEditingItinerary(null);
-                }
-              } else {
-                handleItineraryClick(id);
-              }
-              setNavigatedFromNotifications(true);
-            }}
-            onNavigateToSales={() => { setShowNotifications(false); setProfileSubScreen('sales'); setNavigatedFromNotifications(true); }}
-            onNavigateToAI={() => { setShowNotifications(false); setShowAIAssistant(true); setNavigatedFromNotifications(true); }}
-            onNavigateToTripReminders={() => { setShowNotifications(false); setShowTripReminders(true); setNavigatedFromNotifications(true); }}
-            onNavigateToPromo={() => { setShowNotifications(false); setShowPromoDetail(true); setNavigatedFromNotifications(true); }}
-            onNavigateToPurchases={() => { setShowNotifications(false); setProfileSubScreen('purchases'); setNavigatedFromNotifications(true); }}
+            onOpenTarget={openNotificationTarget}
           />
         </div>
       </div>

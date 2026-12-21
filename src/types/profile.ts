@@ -16,6 +16,8 @@ export interface ProfileData {
   interests: string[];
   /** Perfil de criador: acesso liberado em `creator_access` (quem pode vender de fato). */
   isCreator: boolean;
+  /** Selo WAI no perfil: dado/removido pelo portal admin (`profiles.has_badge`). */
+  hasBadge: boolean;
 }
 
 export type ProfileVariant = 'owner' | 'visitor';

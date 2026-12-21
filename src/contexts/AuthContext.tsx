@@ -3,6 +3,10 @@ import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { clearNavStackPersistence } from '@/hooks/useNavStack';
 import { clearPendingReferralCode, getPendingReferralCode } from '@/lib/referral';
+import { subscribeAccountSignals } from '@/lib/accountSignals';
+import { unregisterPushToken } from '@/lib/pushNotifications';
+import { queryClient } from '@/lib/queryClient';
+import { toast } from 'sonner';
 
 interface AuthContextValue {
   session: Session | null;
@@ -117,6 +121,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session?.user?.id, fetchOnboardingStatus]);
 
   const signOut = async () => {
+    // Antes de encerrar a sessão (a RPC precisa do usuário logado). Não trava o logout se a rede falhar.
+    await Promise.race([
+      unregisterPushToken().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
     try {
       const { error } = await supabase.auth.signOut();
       if (error) console.error('[Auth] signOut error:', error);
@@ -135,6 +144,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setOnboardingCompleted(null);
     }
   };
+
+  // Mudanças feitas pelo portal admin chegam em tempo real; conta excluída desloga na hora.
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) return;
+    return subscribeAccountSignals(userId, () => {
+      toast.error('Sua conta foi removida pela equipe WAI.');
+      // A conta já não existe no servidor: limpa só a sessão local.
+      void supabase.auth.signOut({ scope: 'local' }).catch(() => {}).finally(() => {
+        try {
+          Object.keys(localStorage).forEach((k) => {
+            if (k.startsWith('sb-') || k.includes('supabase.auth') || k.startsWith('wai-travel-')) {
+              localStorage.removeItem(k);
+            }
+          });
+        } catch { /* noop */ }
+        queryClient.clear();
+        setSession(null);
+        setOnboardingCompleted(null);
+        // Recarrega no login: descarta estado em memória e canais abertos da conta removida.
+        setTimeout(() => window.location.replace('/login'), 1200);
+      });
+    });
+  }, [session?.user?.id]);
 
   return (
     <AuthContext.Provider

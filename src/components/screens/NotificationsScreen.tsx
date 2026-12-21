@@ -1,159 +1,111 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { toast } from 'sonner';
 import { Icon } from '@/components/ui/Icon';
 import { BackButton } from '@/components/ui/BackButton';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { NotificationListSkeleton } from '@/components/ui/LoadingShimmers';
+import { NotificationItem } from '@/components/notifications/NotificationItem';
+import { ItineraryReviewSheet } from '@/components/purchases/ItineraryReviewSheet';
 import { useNotifications, type AppNotification } from '@/hooks/use-notifications';
 import { useAuth } from '@/contexts/AuthContext';
 import { acceptInvite, declineInvite } from '@/lib/itineraryMembersApi';
-import { toast } from 'sonner';
-import { NotificationListSkeleton } from '@/components/ui/LoadingShimmers';
+import { describeNotification, type NotificationTarget } from '@/lib/notificationCatalog';
+import { getUserPurchases, type PurchasedItineraryView } from '@/lib/purchasesApi';
 import { supabase } from '@/integrations/supabase/client';
 
-interface Notification {
-  id: number | string;
-  type: 'comment' | 'save' | 'collab' | 'purchase' | 'ai' | 'trip' | 'promo' | 'review' | 'follow' | 'new_sale';
-  actionType: 'navigate' | 'read-only' | 'collab-action';
-  avatar?: string;
-  icon?: string;
-  iconBg?: string;
-  iconColor?: string;
-  text: string;
-  timestamp: string;
-  read: boolean;
-  group: 'Hoje' | 'Ontem' | 'Esta semana' | 'Mais antigas';
-  itineraryId?: number | string;
-  collabStatus?: 'accepted' | 'declined';
-}
-
-// No mocked notifications: only real user-specific notifications are shown.
-const baseNotifications: Notification[] = [];
+type Filter = 'all' | 'unread';
+type InviteStatus = 'accepted' | 'declined';
 
 interface NotificationsScreenProps {
   onBack: () => void;
-  onNavigateToItinerary?: (id: number | string) => void;
-  onNavigateToSales?: () => void;
-  onNavigateToAI?: () => void;
-  onNavigateToTripReminders?: () => void;
-  onNavigateToPromo?: () => void;
-  onNavigateToPurchases?: () => void;
+  /** Abre o destino da notificação (mesmo roteamento usado pelo push). */
+  onOpenTarget: (target: NotificationTarget) => void;
 }
 
-const getNotificationGroup = (createdAt: string): Notification['group'] => {
-  const diffMs = Date.now() - new Date(createdAt).getTime();
-  const diffDays = Math.floor(diffMs / 86400000);
-  if (diffDays <= 0) return 'Hoje';
-  if (diffDays === 1) return 'Ontem';
-  if (diffDays <= 7) return 'Esta semana';
-  return 'Mais antigas';
-};
+/** "há 2 min", "há 3 h", "ontem", "há 4 dias", "12 dez". */
+export function formatNotificationTime(createdAt: string, now = Date.now()): string {
+  const date = new Date(createdAt);
+  const minutes = Math.floor((now - date.getTime()) / 60000);
+  if (minutes < 1) return 'agora';
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'ontem';
+  if (days < 7) return `há ${days} dias`;
+  return format(date, "d 'de' MMM", { locale: ptBR });
+}
 
-const formatNotificationTime = (createdAt: string) => {
-  const diffMs = Date.now() - new Date(createdAt).getTime();
-  const diffMinutes = Math.max(1, Math.floor(diffMs / 60000));
-  if (diffMinutes < 60) return `${diffMinutes}min`;
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours}h`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `${diffDays}d`;
-  return `${Math.floor(diffDays / 7)}sem`;
-};
-
-const dbNotificationToItem = (item: AppNotification): Notification => {
-  const isInvite = item.type === 'itinerary_invite';
-  const isInviteAccepted = item.type === 'itinerary_invite_accepted';
-  const isNewSale = item.type === 'new_itinerary_for_sale';
-  const itineraryId = typeof item.metadata?.itineraryId === 'string' || typeof item.metadata?.itineraryId === 'number'
-    ? (item.metadata.itineraryId as string | number)
-    : undefined;
-  const status = item.metadata?.status as 'accepted' | 'declined' | undefined;
-
-  return {
-    id: item.id,
-    type: isInvite || isInviteAccepted
-      ? 'collab'
-      : isNewSale
-        ? 'new_sale'
-        : (item.type === 'follow' ? 'follow' : 'ai'),
-    actionType: isInvite ? 'collab-action' : (isNewSale ? 'navigate' : 'read-only'),
-    avatar: typeof item.metadata?.actorAvatar === 'string' ? item.metadata.actorAvatar : undefined,
-    icon: isNewSale ? 'shopping_bag' : (isInviteAccepted ? 'check_circle' : 'person_add'),
-    iconBg: isNewSale ? '#F0F7E0' : '#F0F7E0',
-    iconColor: '#1A1C40',
-    text: item.body || item.title,
-    timestamp: formatNotificationTime(item.created_at),
-    read: Boolean(item.read_at),
-    group: getNotificationGroup(item.created_at),
-    itineraryId,
-    collabStatus: status,
-  };
-};
-
-export function NotificationsScreen({ onBack, onNavigateToItinerary, onNavigateToSales, onNavigateToAI, onNavigateToTripReminders, onNavigateToPromo, onNavigateToPurchases }: NotificationsScreenProps) {
-  const { notifications: savedNotifications, markAsRead: markSavedNotificationAsRead, loading: notificationsLoading } = useNotifications();
+export function NotificationsScreen({ onBack, onOpenTarget }: NotificationsScreenProps) {
+  const { notifications, markAsRead, loading } = useNotifications();
   const { session } = useAuth();
-  const [, setDismissed] = useState<Record<string, boolean>>({});
-  const [readMap, setReadMap] = useState<Record<string, boolean>>({});
-  const [collabResponded, setCollabResponded] = useState<Record<string, 'accepted' | 'declined'>>({});
+  const [filter, setFilter] = useState<Filter>('all');
+  const [inviteResponses, setInviteResponses] = useState<Record<string, InviteStatus>>({});
+  const [reviewing, setReviewing] = useState<PurchasedItineraryView | null>(null);
+  const [rating, setRating] = useState(0);
 
-  const notifications = useMemo<Notification[]>(() => {
-    const dynamic: Notification[] = [];
+  // Compras do usuário: necessárias para abrir o sheet "Como foi sua experiência?".
+  const { data: purchases } = useQuery({
+    queryKey: ['user-purchases'],
+    queryFn: getUserPurchases,
+    enabled: notifications.some((n) => n.type === 'review_request'),
+  });
 
-    return [...savedNotifications.map(dbNotificationToItem), ...dynamic].map((n) => ({
-      ...n,
-      read: readMap[String(n.id)] ?? n.read,
-    }));
-  }, [readMap, savedNotifications]);
+  const rows = useMemo(
+    () => notifications.map((item) => ({ item, view: describeNotification(item) })),
+    [notifications],
+  );
+  const visibleRows = filter === 'unread' ? rows.filter(({ item }) => !item.read_at) : rows;
 
-  const markAsRead = (id: number | string) => {
-    setReadMap((prev) => ({ ...prev, [String(id)]: true }));
-    if (typeof id === 'string') markSavedNotificationAsRead(id);
-  };
-
-  const handleNotificationClick = (notif: Notification) => {
-    markAsRead(notif.id);
-
-    if (notif.actionType === 'read-only') return;
-
-    switch (notif.type) {
-      case 'collab': {
-        const currentStatus = collabResponded[String(notif.id)] || notif.collabStatus;
-        if (currentStatus === 'accepted' && notif.itineraryId != null) {
-          onNavigateToItinerary?.(notif.itineraryId);
-        } else if (!currentStatus) {
-          toast.success('Aceite o convite antes de acessar o roteiro!');
-        }
-        break;
-      }
-      case 'new_sale':
-        if (notif.itineraryId != null) onNavigateToItinerary?.(notif.itineraryId);
-        break;
-      case 'comment':
-        if (notif.itineraryId != null) onNavigateToItinerary?.(notif.itineraryId);
-        break;
-      case 'purchase':
-        onNavigateToSales?.();
-        break;
-      case 'ai':
-        onNavigateToAI?.();
-        break;
-      case 'trip':
-        onNavigateToTripReminders?.();
-        break;
-      case 'promo':
-        onNavigateToPromo?.();
-        break;
-      case 'review':
-        setDismissed((prev) => ({ ...prev, review: true }));
-        onNavigateToPurchases?.();
-        break;
+  const openReview = (itineraryId: string) => {
+    const purchase = purchases?.find((p) => p.itineraryId === itineraryId);
+    if (!purchase) {
+      onOpenTarget({ kind: 'purchases' });
+      return;
     }
+    setRating(purchase.rating ?? 0);
+    setReviewing(purchase);
   };
 
-  const handleCollabAction = async (id: number | string, action: 'accepted' | 'declined') => {
-    markAsRead(id);
-    setCollabResponded(prev => ({ ...prev, [String(id)]: action }));
-    const dbNotif = savedNotifications.find((n) => n.id === id);
-    const inviteId = dbNotif?.metadata?.inviteId as string | undefined;
+  const inviteStatusOf = (item: AppNotification): InviteStatus | null =>
+    inviteResponses[item.id] ?? (item.metadata?.status as InviteStatus | undefined) ?? null;
+
+  const handleClick = (item: AppNotification, target: NotificationTarget) => {
+    if (!item.read_at) void markAsRead(item.id);
+    if (target.kind === 'none') return;
+    if (target.kind === 'review') {
+      openReview(target.itineraryId);
+      return;
+    }
+    // Convite pendente: só abre o roteiro depois de aceitar.
+    if (item.type === 'itinerary_invite') {
+      const status = inviteStatusOf(item);
+      if (!status) {
+        toast('Aceite o convite para acessar o roteiro.');
+        return;
+      }
+      if (status === 'declined') return;
+    }
+    onOpenTarget(target);
+  };
+
+  const respondInvite = async (item: AppNotification, action: InviteStatus) => {
+    if (!item.read_at) void markAsRead(item.id);
+    setInviteResponses((prev) => ({ ...prev, [item.id]: action }));
+    const inviteId = item.metadata?.inviteId as string | undefined;
     if (!inviteId || !session?.user?.id) return;
+
+    const persistStatus = async (status: InviteStatus) => {
+      const { error } = await supabase
+        .from('notifications')
+        .update({ metadata: { ...(item.metadata ?? {}), status } })
+        .eq('id', item.id);
+      if (error) console.error('[NotificationsScreen] failed to persist invite status', error);
+    };
+
     try {
       if (action === 'accepted') {
         await acceptInvite(inviteId, session.user.id);
@@ -161,149 +113,93 @@ export function NotificationsScreen({ onBack, onNavigateToItinerary, onNavigateT
       } else {
         await declineInvite(inviteId);
       }
-      
-      // Update notification metadata in database so it persists
-      if (dbNotif) {
-        const { error: updateError } = await supabase
-          .from('notifications')
-          .update({
-            metadata: {
-              ...(dbNotif.metadata as Record<string, unknown> || {}),
-              status: action
-            }
-          })
-          .eq('id', id);
-          
-        if (updateError) {
-          console.error("Failed to update notification metadata:", updateError);
-        }
-      }
-    } catch (e: any) {
-      console.error("Error in handleCollabAction:", e);
-      const isAlreadyProcessed = e?.message?.includes('já processado') || e?.message?.includes('já utilizado');
-      
-      if (isAlreadyProcessed) {
-        // If it was already processed, just update the local notification to reflect it
+      await persistStatus(action);
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : '';
+      if (message.includes('já processado') || message.includes('já utilizado')) {
         toast.success('O convite já havia sido processado.');
-        if (dbNotif) {
-          await supabase.from('notifications').update({
-            metadata: { ...(dbNotif.metadata as Record<string, unknown> || {}), status: 'accepted' }
-          }).eq('id', id);
-        }
-      } else {
-        toast.error(e?.message || 'Erro ao processar convite');
-        // Revert optimistic update on error only if it's a real error
-        setCollabResponded(prev => {
-          const next = { ...prev };
-          delete next[String(id)];
-          return next;
-        });
+        setInviteResponses((prev) => ({ ...prev, [item.id]: 'accepted' }));
+        await persistStatus('accepted');
+        return;
       }
+      console.error('[NotificationsScreen] invite action failed', e);
+      toast.error(message || 'Erro ao processar convite');
+      setInviteResponses((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
     }
   };
 
-  const groups = ['Hoje', 'Ontem', 'Esta semana', 'Mais antigas'] as const;
-  const hasNotifications = notifications.length > 0;
+  const now = Date.now();
 
   return (
-    <div className="min-h-[100dvh] bg-background flex flex-col">
-      <header className="sticky top-0 z-20 bg-background px-5 pb-3" style={{ paddingTop: 'calc(max(16px, env(safe-area-inset-top)) + 12px)' }}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <BackButton onClick={onBack} />
-            <h1 className="text-xl font-bold text-foreground my-0">Notificações</h1>
-          </div>
+    <div className="min-h-[100dvh] bg-white flex flex-col">
+      <header className="sticky top-0 z-20 bg-white" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
+        <div className="flex h-14 items-center gap-2 px-2 bg-[#FEFEFE]">
+          <BackButton onClick={onBack} />
+          <h1 className="my-0 text-[16px] font-semibold text-[#141530]">Notificações</h1>
+        </div>
+        <div className="px-4 pt-4 pb-6">
+          <SegmentedControl
+            ariaLabel="Filtrar notificações"
+            className="w-[328px] max-w-full"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: 'Todas' },
+              { value: 'unread', label: 'Não lidas' },
+            ]}
+          />
         </div>
       </header>
 
-      {notificationsLoading ? (
-        <div className="flex-1 pt-2">
+      {loading ? (
+        <div className="flex-1">
           <NotificationListSkeleton count={6} />
         </div>
-      ) : hasNotifications ? (
+      ) : visibleRows.length > 0 ? (
         <div className="flex-1 pb-8">
-          {groups.map((groupName) => {
-            const items = notifications.filter((n) => n.group === groupName);
-            if (items.length === 0) return null;
-            return (
-              <div key={groupName}>
- <div className="px-5 pb-2">
-                  <span className="text-sm font-medium text-foreground">{groupName}</span>
-                </div>
-                <div className="divide-y divide-[hsl(var(--divider))]">
-                  {items.map((notif) => {
-                    const isCollab = notif.actionType === 'collab-action';
-                    const collabStatus = collabResponded[notif.id] || notif.collabStatus;
-
-                    return (
-                      <button
-                        key={notif.id}
-                        onClick={() => handleNotificationClick(notif)}
-                        className={`w-full flex items-start gap-3 px-5 py-3.5 text-left active:bg-muted/30 transition-colors ${
-                          !notif.read ? 'bg-primary/[0.04]' : ''
-                        }`}
-                      >
-                        <div className="flex-shrink-0 relative mt-0.5">
-                          {notif.avatar ? (
-                            <img src={notif.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
-                          ) : (
-                            <div
-                              className="w-10 h-10 rounded-full flex items-center justify-center"
-                              style={{ background: notif.iconBg || '#C9E0FF' }}
-                            >
-                              <Icon name={notif.icon || 'notifications'} size={20} style={{ color: notif.iconColor || '#2865B6' }} />
-                            </div>
-                          )}
-                          {!notif.read && (
-                            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-primary rounded-full border-2 border-background" />
-                          )}
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <p className={`text-[14px] leading-snug ${!notif.read ? 'font-semibold text-foreground' : 'font-medium text-foreground'}`}>
-                            {notif.text}
-                          </p>
-                          <span className="text-[12px] text-muted-foreground mt-0.5 block">{notif.timestamp}</span>
-                          {isCollab && !collabStatus && (
-                            <div className="flex items-center gap-2 mt-3" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                onClick={(e) => { e.stopPropagation(); handleCollabAction(notif.id, 'accepted'); }}
-                                className="h-8 px-4 rounded-full bg-primary text-primary-foreground text-[13px] font-semibold active:scale-95 transition-all"
-                              >
-                                Aprovar
-                              </button>
-                              <button
-                                onClick={(e) => { e.stopPropagation(); handleCollabAction(notif.id, 'declined'); }}
-                                className="h-8 px-4 rounded-full border border-border text-foreground text-[13px] font-medium active:scale-95 transition-all"
-                              >
-                                Recusar
-                              </button>
-                            </div>
-                          )}
-                          {isCollab && collabStatus && (
-                            <span className={`text-[12px] mt-2 block font-medium ${collabStatus === 'accepted' ? 'text-violet-darker' : 'text-muted-foreground'}`}>
-                              {collabStatus === 'accepted' ? 'Colaboração aceita ✓' : <><span className="text-destructive">✕</span> Colaboração recusada</>}
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+          {visibleRows.map(({ item, view }) => (
+            <NotificationItem
+              key={item.id}
+              view={view}
+              unread={!item.read_at}
+              timeLabel={formatNotificationTime(item.created_at, now)}
+              onClick={() => handleClick(item, view.target)}
+              inviteStatus={view.action === 'invite' ? inviteStatusOf(item) : undefined}
+              onAcceptInvite={() => void respondInvite(item, 'accepted')}
+              onDeclineInvite={() => void respondInvite(item, 'declined')}
+              onReview={() => {
+                if (!item.read_at) void markAsRead(item.id);
+                if (view.target.kind === 'review') openReview(view.target.itineraryId);
+                else onOpenTarget(view.target);
+              }}
+            />
+          ))}
         </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center px-10 text-center">
-          <div className="w-16 h-16 rounded-full bg-muted/40 flex items-center justify-center mb-4">
-            <Icon name="notifications" size={28} className="text-muted-foreground" />
+        <div className="flex-1 flex flex-col items-center justify-center px-10 pb-20 text-center">
+          <div className="w-16 h-16 rounded-full bg-[#F2F2F2] flex items-center justify-center mb-4">
+            <Icon name="notifications" size={28} className="text-[#646464]" />
           </div>
-          <h2 className="text-lg font-semibold text-foreground mb-1">Nenhuma notificação</h2>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            Toda sua atividade aparecerá aqui.
+          <h2 className="text-[18px] font-semibold text-[#141530] mb-1">
+            {filter === 'unread' ? 'Tudo lido por aqui' : 'Nenhuma notificação'}
+          </h2>
+          <p className="text-[14px] text-[#646464] leading-relaxed">
+            {filter === 'unread' ? 'Você não tem notificações novas.' : 'Toda sua atividade aparecerá aqui.'}
           </p>
         </div>
+      )}
+
+      {reviewing && (
+        <ItineraryReviewSheet
+          item={reviewing}
+          rating={rating}
+          onRatingChange={setRating}
+          onClose={() => { setReviewing(null); setRating(0); }}
+        />
       )}
     </div>
   );

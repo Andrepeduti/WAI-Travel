@@ -16,6 +16,7 @@ import { getItineraryBadge, type ItineraryBadge } from '@/lib/itineraryBadge';
 import { RecentSearchesList } from '@/components/home/RecentSearchesList';
 import { SearchResultsSkeleton } from '@/components/ui/LoadingShimmers';
 import { addRecentSearch, clearRecentSearches, getRecentSearches, removeRecentSearch } from '@/lib/recentSearches';
+import { logCategorySearch } from '@/lib/analyticsTracking';
 const defaultAvatarUrl = '/__l5e/assets-v1/9cb2fe10-a285-4f17-bbef-f67389a96b37/wai-logo.png';
 
 let cachedPublicItineraries: SearchItinerary[] | null = null;
@@ -113,6 +114,15 @@ export function SearchScreen({ initialFilters, initialQuery = '', onClose, onIti
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
   const [showFilters, setShowFilters] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<ExploreFilters>(() => ({ ...DEFAULT_FILTERS, ...initialFilters }));
+
+  // Categoria aberta pela Home conta como busca (uma vez por abertura da tela).
+  const loggedInitialCategories = useRef(false);
+  useEffect(() => {
+    if (loggedInitialCategories.current) return;
+    loggedInitialCategories.current = true;
+    if (initialFilters?.tripTypes?.length) logCategorySearch(initialFilters.tripTypes, 'home');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
 
   const [publicItineraries, setPublicItineraries] = useState<SearchItinerary[]>(() => cachedPublicItineraries || []);
@@ -398,7 +408,12 @@ export function SearchScreen({ initialFilters, initialQuery = '', onClose, onIti
         <FiltersScreen
           initial={appliedFilters}
           onClose={() => setShowFilters(false)}
-          onApply={(f) => setAppliedFilters(f)}
+          onApply={(f) => {
+            // Só as categorias recém-marcadas contam como nova busca.
+            const added = f.tripTypes.filter((t) => !appliedFilters.tripTypes.includes(t));
+            if (added.length) logCategorySearch(added, 'filters');
+            setAppliedFilters(f);
+          }}
           countResults={countFilteredResults}
         />
       )}

@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.repasse-criadores]
 verify_jwt = false
+
+[functions.send-push]
+verify_jwt = false
