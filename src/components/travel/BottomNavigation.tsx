@@ -61,6 +61,8 @@ export function BottomNavigation({ activeTab, onTabChange, showStore = false, re
 
   return (
     <motion.nav
+      // A navbar é fixed: sem isto, a rolagem que muda na troca de aba é animada como se os botões tivessem subido.
+      layoutScroll
       className="fixed bottom-[29px] left-1/2 -translate-x-1/2 z-40 w-[358px] max-w-[calc(100vw-32px)] pointer-events-none"
       initial={{ opacity: ready ? 1 : 0 }}
       animate={{ opacity: ready ? 1 : 0 }}

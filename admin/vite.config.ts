@@ -9,6 +9,8 @@ import path from 'path';
 export default defineConfig({
   root: __dirname,
   envDir: path.resolve(__dirname, '..'),
+  // Cache próprio: na pasta padrão, o admin sobrescreve o cache do app (504 Outdated Optimize Dep).
+  cacheDir: path.resolve(__dirname, '../node_modules/.vite-admin'),
   base: '/',
   plugins: [react()],
   // Reaproveita código puro do app (ex.: src/lib/countryResolver.ts).
