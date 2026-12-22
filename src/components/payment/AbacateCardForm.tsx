@@ -156,7 +156,7 @@ export const AbacateCardForm = forwardRef<AbacateCardFormHandle, Props>(function
         return res.token;
       } catch (e) {
         const code = (e as { code?: string }).code;
-        if (code === 'THREE_DS_FAILED') throw new PaymentError('Não foi possível autenticar o cartão. Tente novamente.');
+        if (code === 'THREE_DS_FAILED') throw new PaymentError('Não foi possível autenticar o cartão. Tente novamente.', undefined, 'declined');
         throw new PaymentError((e as Error).message || 'Confira os dados do cartão.');
       }
     },

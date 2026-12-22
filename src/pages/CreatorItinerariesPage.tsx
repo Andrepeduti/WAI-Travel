@@ -1,8 +1,11 @@
 import { useNavigate, useParams } from 'react-router-dom';
+import { ErrorScreen } from '@/components/errors/ErrorScreen';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
 import { CreatorItinerariesScreen } from '@/components/screens/CreatorItinerariesScreen';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCreatorStore } from '@/hooks/useCreatorStore';
 import { useOwnProfile, useVisitorProfile } from '@/hooks/useProfileData';
+import { useGoHome } from '@/hooks/useGoHome';
 import { useSafeBack } from '@/hooks/useSafeBack';
 import type { UserItinerary } from '@/lib/itinerariesApi';
 
@@ -10,6 +13,7 @@ import type { UserItinerary } from '@/lib/itinerariesApi';
 const CreatorItinerariesPage = () => {
   const navigate = useNavigate();
   const goBack = useSafeBack();
+  const goHome = useGoHome();
   const { username } = useParams<{ username?: string }>();
   const { user } = useAuth();
 
@@ -17,7 +21,7 @@ const CreatorItinerariesPage = () => {
   const visitor = useVisitorProfile({ username });
   const creator = username ? visitor.profile : own.profile;
 
-  const { store, loading } = useCreatorStore(creator?.userId ?? '', !!creator?.userId);
+  const { store, loading, failure } = useCreatorStore(creator?.userId ?? '', !!creator?.userId);
   const isOwner = !!creator?.userId && creator.userId === user?.id;
 
   const openItinerary = (itinerary: UserItinerary) =>
@@ -26,6 +30,10 @@ const CreatorItinerariesPage = () => {
         ? { openCreatorDashboardItinerary: itinerary, fromStandaloneProfile: true }
         : { openUserPublicItinerary: itinerary, fromStandaloneProfile: true },
     });
+
+  if (username && visitor.failure) return <LoadErrorScreen failure={visitor.failure} onClose={goBack} />;
+  if (username && visitor.notFound) return <ErrorScreen variant="not-found" onAction={goHome} onClose={goBack} />;
+  if (failure) return <LoadErrorScreen failure={failure} onClose={goBack} />;
 
   return (
     <CreatorItinerariesScreen

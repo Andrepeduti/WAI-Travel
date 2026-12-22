@@ -1,7 +1,9 @@
 import { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
 import { useAuth } from '@/contexts/AuthContext';
+import { useOnboardingFailure } from '@/hooks/useOnboardingFailure';
 
 interface RequireOnboardingProps {
   children: ReactNode;
@@ -15,10 +17,14 @@ interface RequireOnboardingProps {
  */
 export function RequireOnboarding({ children }: RequireOnboardingProps) {
   const { session, loading, onboardingCompleted } = useAuth();
+  const failure = useOnboardingFailure();
   const location = useLocation();
 
   // Sem sessão: deixa a rota seguir (telas decidem se exigem login).
   if (!session) return <>{children}</>;
+
+  // O perfil não carregou: sem ele o app não abre, só dá para tentar de novo.
+  if (failure) return <LoadErrorScreen failure={failure} boot />;
 
   // Ainda carregando sessão ou status do perfil.
   if (loading || onboardingCompleted === null) {

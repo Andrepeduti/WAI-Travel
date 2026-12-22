@@ -9,6 +9,7 @@
  * faixa e sem cupom — ver a lista de opções em `CheckoutScreen`.
  */
 import { supabase } from '@/integrations/supabase/client';
+import { toRequestError } from '@/lib/loadError';
 
 export type PaymentMethod = 'pix' | 'card';
 
@@ -17,7 +18,49 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   card: 'Cartão de crédito',
 };
 
-export class PaymentError extends Error {}
+/** O que aconteceu com a cobrança, quando dá para saber. */
+export type PaymentErrorReason =
+  /** Banco/3DS recusou o cartão. */
+  | 'declined'
+  /** O pedido falhou ou expirou antes de ser pago (confirmado pelo servidor). */
+  | 'not-completed';
+
+export class PaymentError extends Error {
+  constructor(
+    message: string,
+    /** Status HTTP da Edge Function (0 = sem resposta). */
+    public status?: number,
+    public reason?: PaymentErrorReason,
+  ) {
+    super(message);
+  }
+}
+
+export type PaymentFailureScreen =
+  | 'payment-declined'
+  | 'purchase-failed'
+  | 'itinerary-unavailable'
+  | 'no-connection'
+  | 'instability';
+
+/**
+ * Tela de erro para uma cobrança que falhou, ou `null` quando a mensagem do erro já diz o que
+ * corrigir (dados do cartão, cupom, roteiro já comprado…) e basta um toast.
+ *
+ * "Nenhuma cobrança foi concluída" só aparece quando isso é certo: no cartão, sem resposta do
+ * servidor (rede ou 5xx) não dá para saber se o banco cobrou, então a tela não afirma nada.
+ */
+export function paymentFailureScreen(error: unknown, method: PaymentMethod): PaymentFailureScreen | null {
+  if (!(error instanceof PaymentError)) return null;
+  const { status, reason } = error;
+  if (reason === 'declined') return 'payment-declined';
+  if (reason === 'not-completed' || status === 402) return method === 'card' ? 'payment-declined' : 'purchase-failed';
+  if (status === 0) return 'no-connection';
+  // 404 também vem de "Cartão salvo não encontrado", que se resolve escolhendo outro cartão.
+  if (status === 404 && !/cartão/i.test(error.message)) return 'itinerary-unavailable';
+  if (status !== undefined && status >= 500) return method === 'card' ? 'instability' : 'purchase-failed';
+  return null;
+}
 
 export interface PaymentReceipt {
   transactionId: string;
@@ -97,6 +140,8 @@ async function invoke<T>(name: string, body: unknown): Promise<T> {
   if (error) {
     let message = 'Não foi possível concluir. Tente novamente.';
     const ctx = (error as { context?: Response }).context;
+    // Sem `Response` no contexto, a função nem chegou a responder.
+    const status = typeof ctx?.status === 'number' ? ctx.status : 0;
     if (ctx && typeof ctx.json === 'function') {
       try {
         const payload = await ctx.json();
@@ -105,7 +150,7 @@ async function invoke<T>(name: string, body: unknown): Promise<T> {
         /* corpo sem JSON */
       }
     }
-    throw new PaymentError(message);
+    throw new PaymentError(message, status);
   }
   return data as T;
 }
@@ -183,11 +228,11 @@ export function formatBrand(brand: string): string {
 /** Cartões salvos do usuário logado (tabela `saved_cards`, RLS + colunas públicas). */
 export async function fetchSavedCards(): Promise<SavedCard[]> {
   const db = supabase as typeof supabase & { from: (table: string) => any };
-  const { data, error } = await db
+  const { data, error, status } = await db
     .from('saved_cards')
     .select('id, brand, last_four, holder_name')
     .order('created_at', { ascending: false });
-  if (error || !data) return [];
+  if (error || !data) throw toRequestError(error, status);
   return (data as { id: string; brand: string; last_four: string; holder_name: string }[]).map((r) => ({
     id: r.id,
     brand: r.brand,
@@ -345,7 +390,7 @@ export function waitForPayment(saleId: string, signal: AbortSignal, intervalMs =
         }
         if (['failed', 'expired', 'refunded', 'disputed'].includes(sale.status)) {
           signal.removeEventListener('abort', abort);
-          return reject(new PaymentError('O pagamento não foi concluído.'));
+          return reject(new PaymentError('O pagamento não foi concluído.', undefined, 'not-completed'));
         }
       } catch {
         /* falha de rede momentânea: tenta de novo */

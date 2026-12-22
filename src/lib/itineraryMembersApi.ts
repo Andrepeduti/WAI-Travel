@@ -233,6 +233,9 @@ export async function cancelInvite(inviteId: string) {
   if (error) throw error;
 }
 
+/** O convite não existe, já foi usado ou é de outra pessoa (tentar de novo não resolve). */
+export class InviteUnavailableError extends Error {}
+
 /** Aceita um convite: cria membership e marca convite como aceito. */
 export async function acceptInvite(inviteId: string, userId: string) {
   const { data: invite, error: e1 } = await supabase
@@ -241,9 +244,9 @@ export async function acceptInvite(inviteId: string, userId: string) {
     .eq('id', inviteId)
     .maybeSingle();
   if (e1) throw e1;
-  if (!invite) throw new Error('Convite não encontrado');
-  if (invite.invitee_user_id !== userId) throw new Error('Convite não é seu');
-  if (invite.status !== 'pending') throw new Error('Convite já processado');
+  if (!invite) throw new InviteUnavailableError('Convite não encontrado');
+  if (invite.invitee_user_id !== userId) throw new InviteUnavailableError('Convite não é seu');
+  if (invite.status !== 'pending') throw new InviteUnavailableError('Convite já processado');
 
   // 1) Cria membership (RLS exige convite pending)
   const { error: e2 } = await supabase.from('itinerary_members').insert({
@@ -281,8 +284,8 @@ export async function acceptInviteByToken(token: string, userId: string) {
     .eq('invite_token', token)
     .maybeSingle();
   if (error) throw error;
-  if (!invite) throw new Error('Link inválido ou expirado');
-  if (invite.status !== 'pending') throw new Error('Convite já utilizado');
+  if (!invite) throw new InviteUnavailableError('Link inválido ou expirado');
+  if (invite.status !== 'pending') throw new InviteUnavailableError('Convite já utilizado');
 
   // Se convite era aberto (sem invitee), o aceitante "reivindica"
   if (!invite.invitee_user_id) {

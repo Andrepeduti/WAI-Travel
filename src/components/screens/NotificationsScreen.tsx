@@ -14,6 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { acceptInvite, declineInvite } from '@/lib/itineraryMembersApi';
 import { describeNotification, type NotificationTarget } from '@/lib/notificationCatalog';
 import { getUserPurchases, type PurchasedItineraryView } from '@/lib/purchasesApi';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
 import { supabase } from '@/integrations/supabase/client';
 
 type Filter = 'all' | 'unread';
@@ -40,7 +41,7 @@ export function formatNotificationTime(createdAt: string, now = Date.now()): str
 }
 
 export function NotificationsScreen({ onBack, onOpenTarget }: NotificationsScreenProps) {
-  const { notifications, markAsRead, loading } = useNotifications();
+  const { notifications, markAsRead, loading, failure: loadFailure } = useNotifications();
   const { session } = useAuth();
   const [filter, setFilter] = useState<Filter>('all');
   const [inviteResponses, setInviteResponses] = useState<Record<string, InviteStatus>>({});
@@ -131,6 +132,8 @@ export function NotificationsScreen({ onBack, onOpenTarget }: NotificationsScree
       });
     }
   };
+
+  if (loadFailure) return <LoadErrorScreen failure={loadFailure} onClose={onBack} />;
 
   const now = Date.now();
 

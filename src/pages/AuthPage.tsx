@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { AuthFlow } from '@/components/auth/AuthFlow';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
 import { useAuth } from '@/contexts/AuthContext';
+import { useOnboardingFailure } from '@/hooks/useOnboardingFailure';
 import { supabase } from '@/integrations/supabase/client';
 
 /**
@@ -41,6 +43,7 @@ const AuthPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { session, loading, onboardingCompleted } = useAuth();
+  const onboardingFailure = useOnboardingFailure();
   // Durante o "esqueceu a senha" o código validado cria uma sessão; não redirecionar até a senha nova.
   const [recovering, setRecovering] = useState(false);
   const [processingOAuth, setProcessingOAuth] = useState<boolean>(() => readOAuthReturn() !== null);
@@ -114,6 +117,8 @@ const AuthPage = () => {
     }
     navigate('/onboarding', { replace: true });
   };
+
+  if (onboardingFailure && !recovering) return <LoadErrorScreen failure={onboardingFailure} boot />;
 
   return (
     <div className="w-full min-h-[100dvh] bg-premium-navy flex justify-center">

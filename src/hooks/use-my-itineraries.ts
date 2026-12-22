@@ -4,6 +4,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { queryClient } from '@/lib/queryClient';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 import {
   CreateItineraryInput,
   ITINERARIES_CHANGED_EVENT,
@@ -229,7 +230,7 @@ export function useMyItineraries() {
   const userId = session?.user?.id ?? null;
   const [optimisticVersion, bumpOptimistic] = useReducer((v: number) => v + 1, 0);
 
-  const { data, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: myItinerariesKey(userId),
     enabled: !!userId,
     queryFn: async () => {
@@ -238,6 +239,8 @@ export function useMyItineraries() {
       return rows;
     },
   });
+  const { data, isLoading } = query;
+  const failure = useLoadFailure(query);
 
   useEffect(() => {
     optimisticListeners.add(bumpOptimistic);
@@ -267,5 +270,5 @@ export function useMyItineraries() {
     removeFromCachedItineraries(id);
   }, []);
 
-  return { itineraries, loading: isLoading, remove };
+  return { itineraries, loading: isLoading, failure, remove };
 }

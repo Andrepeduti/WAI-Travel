@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { throwIfAuthUnreachable, toRequestError } from '@/lib/loadError';
 import { createItinerary } from '@/lib/itinerariesApi';
 import { cloneItineraryContent } from '@/lib/plannerApi';
 import { resolveCoverImage } from '@/lib/coverImageResolver';
@@ -160,11 +161,12 @@ export interface PurchasedItineraryView {
  * Busca todas as compras do usuário logado e cruza com a tabela de avaliações.
  */
 export async function getUserPurchases(): Promise<PurchasedItineraryView[]> {
-  const { data: authData } = await supabase.auth.getUser();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  throwIfAuthUnreachable(authError);
   if (!authData?.user) return [];
 
   // Sem embed: o nome da FK não é garantido, e uma falha aqui esvaziava o histórico.
-  const { data: sales, error } = await supabase
+  const { data: sales, error, status } = await supabase
     .from('itinerary_sales')
     .select('id, created_at, gross_cents, status, payment_method, itinerary_id, seller_id')
     .eq('buyer_id', authData.user.id)
@@ -174,7 +176,7 @@ export async function getUserPurchases(): Promise<PurchasedItineraryView[]> {
 
   if (error || !sales) {
     console.error('[purchasesApi] getUserPurchases error', error);
-    return [];
+    throw toRequestError(error, status);
   }
 
   const saleItineraryIds = Array.from(new Set(sales.map((s) => s.itinerary_id).filter(Boolean)));

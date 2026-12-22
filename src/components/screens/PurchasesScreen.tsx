@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { toast } from 'sonner';
 import { BackButton } from '@/components/ui/BackButton';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,12 +30,14 @@ interface PurchasesScreenProps {
 
 export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckout, onExplore }: PurchasesScreenProps) {
   const queryClient = useQueryClient();
-  const { data: purchases = [], isLoading } = useQuery({
+  const purchasesQuery = useQuery({
     queryKey: ['user-purchases'],
     queryFn: getUserPurchases,
     staleTime: 0,
     refetchOnMount: 'always',
   });
+  const { data: purchases = [], isLoading } = purchasesQuery;
+  const loadFailure = useLoadFailure(purchasesQuery);
 
   // Compra concluída em outra tela: atualiza o histórico.
   useEffect(() => {
@@ -96,6 +100,8 @@ export function PurchasesScreen({ onBack, onNavigateToItinerary, onResumeCheckou
     if (cancelId === null || cancelMutation.isPending) return;
     cancelMutation.mutate(cancelId);
   };
+
+  if (loadFailure) return <LoadErrorScreen failure={loadFailure} onClose={onBack} />;
 
   return (
     <div className="min-h-[100dvh] pb-8" style={{ background: '#F3F3F3' }}>

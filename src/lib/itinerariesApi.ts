@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { toRequestError } from '@/lib/loadError';
 import { setCachedOwnerProfile, setCachedItineraryMembers, type ItineraryMember } from './itineraryMembersApi';
 import { parseLocalDate } from './localDate';
 
@@ -174,6 +175,7 @@ export async function listMyItineraries(providedUserId?: string): Promise<UserIt
   ]);
   if (ownedRes.error) {
     console.error('[itinerariesApi] listMyItineraries owned failed', ownedRes.error);
+    throw toRequestError(ownedRes.error, ownedRes.status);
   }
   const owned = (ownedRes.data ?? []).map(r => rowToItinerary(r, 'owner'));
   const sharedRoles = new Map((memberRes.data ?? []).map((r) => [r.itinerary_id, r.role]));
@@ -291,15 +293,16 @@ export function sortUserItinerariesByDate(list: UserItinerary[]): UserItinerary[
   });
 }
 
+/** `null` = o roteiro não existe mais ou a pessoa não tem acesso; falha de rede/servidor lança. */
 export async function getUserItineraryById(id: string): Promise<UserItinerary | null> {
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from('itineraries')
     .select('*')
     .eq('id', id)
     .maybeSingle();
   if (error) {
     console.error('[itinerariesApi] getUserItineraryById failed', error);
-    return null;
+    throw toRequestError(error, status);
   }
   if (!data) return null;
 
@@ -711,11 +714,11 @@ export async function listPublicItineraries(limit = 200, sellerId?: string): Pro
     .order('published_at', { ascending: false })
     .limit(limit);
   if (sellerId) query = query.eq('seller_id', sellerId);
-  const { data, error } = await query;
+  const { data, error, status } = await query;
 
   if (error) {
     console.error('[itinerariesApi] listPublicItineraries failed', error);
-    return [];
+    throw toRequestError(error, status);
   }
   
   const rows = data ?? [];

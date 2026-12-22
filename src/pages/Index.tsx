@@ -222,7 +222,8 @@ const Index = () => {
   useEffect(() => {
     const state = location.state as { 
       openCreateItinerary?: boolean; 
-      openMarketplaceItineraryId?: number; 
+      openMarketplaceItineraryId?: number | string;
+      goHome?: boolean;
       openCreatorDashboardItinerary?: UserItinerary; 
       openItineraryForPublish?: UserItinerary; 
       openCollaboratorItineraryId?: string;
@@ -230,6 +231,13 @@ const Index = () => {
       openOwnProfile?: boolean;
       fromStandaloneProfile?: boolean;
     } | null;
+    // "Ir para tela inicial" das telas de erro: fecha tudo e volta ao estado de abertura do app.
+    if (state?.goHome) {
+      resetStack();
+      applyNavSnapshot(initialNavSnapshot.current);
+      navigate(location.pathname, { replace: true, state: {} });
+      return;
+    }
     // Abre "meu perfil" (ex.: ao acessar o próprio /u/:username).
     if (state?.openOwnProfile) {
       setActiveTab('home');
@@ -245,20 +253,20 @@ const Index = () => {
     }
     // Deep link: abre roteiro colaborativo a partir do convite aceito.
     if (state?.openCollaboratorItineraryId) {
-      getUserItineraryById(state.openCollaboratorItineraryId).then(dataset => {
-        if (dataset) {
-          handleUserItineraryClick(dataset);
-        }
-      });
+      const collaboratorItineraryId = state.openCollaboratorItineraryId;
+      getUserItineraryById(collaboratorItineraryId).then(dataset => {
+        if (dataset) handleUserItineraryClick(dataset);
+        else openMarketplaceById(collaboratorItineraryId);
+      }).catch(() => toast.error('Não foi possível abrir este roteiro.'));
       navigate(location.pathname, { replace: true, state: {} });
       return;
     }
     // Deep link: abre tela do roteiro do marketplace compartilhado via /r/:datasetId.
     if (state?.openMarketplaceItineraryId) {
-      const dataset = getItineraryById(state.openMarketplaceItineraryId);
-      if (dataset) {
-        setSelectedItinerary(dataset);
-      }
+      const marketplaceId = state.openMarketplaceItineraryId;
+      const dataset = typeof marketplaceId === 'number' ? getItineraryById(marketplaceId) : null;
+      if (dataset) setSelectedItinerary(dataset);
+      else openMarketplaceById(String(marketplaceId));
       if (state?.fromStandaloneProfile) {
         setNavigatedFromStandaloneProfile(true);
       }
@@ -454,6 +462,8 @@ const Index = () => {
     chatInitialContact,
   };
   type NavSnapshot = typeof navSnapshot;
+  /** Estado do primeiro render: a Home, sem nenhuma tela aberta. */
+  const initialNavSnapshot = useRef(navSnapshot);
 
   // Os setters do useState são estáveis, então esta função nunca muda.
   const applyNavSnapshot = useCallback((snap: NavSnapshot) => {
@@ -944,6 +954,12 @@ const Index = () => {
     window.scrollTo(0, 0);
   };
 
+  /** Só com o id: a tela busca o resto e, se o roteiro não existir mais, mostra "não está disponível". */
+  const openMarketplaceById = (itineraryId: string) =>
+    openSyntheticMarketplace(itineraryId, {
+      title: '', image: '', rating: 0, places: 0, days: 1, author: '', authorImage: '', price: 0, destinations: [],
+    });
+
   const openRecommendedItinerary = (item: RecommendedItinerary) => {
     // Roteiro baseado em dataset estático: fluxo normal do marketplace
     if (item.sourceDatasetId != null) {
@@ -1001,8 +1017,8 @@ const Index = () => {
     }
     getUserItineraryById(id).then((itinerary) => {
       if (itinerary) handleUserItineraryClick(itinerary);
-      else toast.error('Não foi possível abrir este roteiro.');
-    });
+      else openMarketplaceById(id);
+    }).catch(() => toast.error('Não foi possível abrir este roteiro.'));
   };
 
   /**
@@ -1041,8 +1057,8 @@ const Index = () => {
       case 'creator-dashboard':
         getUserItineraryById(target.itineraryId).then((itinerary) => {
           if (itinerary) setCreatorDashboardItinerary(itinerary);
-          else toast.error('Não foi possível abrir este roteiro.');
-        });
+          else openMarketplaceById(target.itineraryId);
+        }).catch(() => toast.error('Não foi possível abrir este roteiro.'));
         break;
       case 'profile':
         openFriendProfile({ userId: target.userId, name: target.name ?? '', avatar: target.avatar });

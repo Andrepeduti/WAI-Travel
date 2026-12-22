@@ -18,6 +18,8 @@ interface PixPaymentScreenProps {
   couponCode: string | null;
   onBack: () => void;
   onExpired: () => void;
+  /** A cobrança não pôde ser gerada ou o pedido falhou. */
+  onError: (error: unknown) => void;
   onPaid: (receipt: PaymentReceipt) => void;
 }
 
@@ -30,7 +32,7 @@ function formatRemaining(ms: number) {
 }
 
 /** "Aguardando pagamento" do Pix (Figma "Pix - Awaiting payment"): copia e cola, confirmação via webhook. */
-export function PixPaymentScreen({ itineraryId, couponCode, onBack, onExpired, onPaid }: PixPaymentScreenProps) {
+export function PixPaymentScreen({ itineraryId, couponCode, onBack, onExpired, onError, onPaid }: PixPaymentScreenProps) {
   const [charge, setCharge] = useState<PixCharge | null>(null);
   const [copied, setCopied] = useState(false);
   // Momento em que o código chegou: base da barra de tempo (o servidor só manda o limite).
@@ -54,8 +56,7 @@ export function PixPaymentScreen({ itineraryId, couponCode, onBack, onExpired, o
       })
       .catch((e: unknown) => {
         if (cancelled || (e as { name?: string })?.name === 'AbortError') return;
-        toast.error(e instanceof Error ? e.message : 'Não foi possível gerar o Pix.');
-        onBack();
+        onError(e);
       });
 
     return () => {

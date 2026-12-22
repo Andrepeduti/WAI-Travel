@@ -7,6 +7,8 @@ import { format, differenceInDays, differenceInCalendarDays } from 'date-fns';
 import { parseLocalDate } from '@/lib/localDate';
 import { resolveTripThumbnailImages } from '@/lib/coverImageResolver';
 import { useMyItineraries } from '@/hooks/use-my-itineraries';
+import { useGoHome } from '@/hooks/useGoHome';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
 import { type UserItinerary, fetchItineraryMemberAvatars, leaveItinerary } from '@/lib/itinerariesApi';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -103,8 +105,10 @@ export function TripsScreen({
   const {
     itineraries: userItineraries,
     loading: itinerariesLoading,
+    failure: loadFailure,
     remove: removeItinerary,
   } = useMyItineraries();
+  const goHome = useGoHome();
 
   const queryClient = useQueryClient();
   const userId = authUser?.id ?? null;
@@ -413,6 +417,8 @@ export function TripsScreen({
       </span>
     );
   };
+
+  if (loadFailure) return <LoadErrorScreen failure={loadFailure} onClose={goHome} />;
 
   const isTripsScreenLoading = itinerariesLoading || !visualsReady;
 

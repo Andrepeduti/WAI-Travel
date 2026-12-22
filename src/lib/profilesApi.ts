@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { toRequestError } from '@/lib/loadError';
 import type { ProfileData } from '@/types/profile';
 
 const PROFILE_COLUMNS =
@@ -49,28 +50,28 @@ async function rowToProfileData(row: ProfileRow): Promise<ProfileData> {
 export async function getProfileByUsername(username: string): Promise<ProfileData | null> {
   const clean = username.replace(/^@/, '').toLowerCase();
   if (!clean) return null;
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from('profiles_public')
     .select(PROFILE_COLUMNS)
     .ilike('username', clean)
     .maybeSingle();
   if (error) {
     console.error('[profilesApi] getProfileByUsername error', error);
-    return null;
+    throw toRequestError(error, status);
   }
   return data ? rowToProfileData(data as ProfileRow) : null;
 }
 
 export async function getProfileByUserId(userId: string): Promise<ProfileData | null> {
   if (!userId) return null;
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from('profiles_public')
     .select(PROFILE_COLUMNS)
     .eq('user_id', userId)
     .maybeSingle();
   if (error) {
     console.error('[profilesApi] getProfileByUserId error', error);
-    return null;
+    throw toRequestError(error, status);
   }
   return data ? rowToProfileData(data as ProfileRow) : null;
 }

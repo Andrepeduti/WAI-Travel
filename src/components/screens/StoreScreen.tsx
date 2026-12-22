@@ -17,6 +17,8 @@ import {
 } from '@/components/screens/StoreFiltersScreen';
 import { resolveTripThumbnailImages } from '@/lib/coverImageResolver';
 import { useMyItineraries } from '@/hooks/use-my-itineraries';
+import { useGoHome } from '@/hooks/useGoHome';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
 import { type UserItinerary, ITINERARIES_CHANGED_EVENT } from '@/lib/itinerariesApi';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -71,7 +73,8 @@ function ApprovedStore({
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const { user: authUser } = useAuth();
-  const { itineraries: userItineraries, loading: itinerariesLoading } = useMyItineraries();
+  const { itineraries: userItineraries, loading: itinerariesLoading, failure: loadFailure } = useMyItineraries();
+  const goHome = useGoHome();
 
   const queryClient = useQueryClient();
   const userId = authUser?.id ?? null;
@@ -256,6 +259,8 @@ function ApprovedStore({
       onUserPublicItineraryClick(itinerary);
     }
   };
+
+  if (loadFailure) return <LoadErrorScreen failure={loadFailure} onClose={goHome} />;
 
   return (
     <div className="min-h-[100dvh] pb-28 bg-white font-['Urbanist',sans-serif]">

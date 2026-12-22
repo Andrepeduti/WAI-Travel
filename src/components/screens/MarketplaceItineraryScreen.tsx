@@ -6,6 +6,10 @@ import { Star, CalendarDays, Flag } from 'lucide-react';
 import { ReportSheet } from '@/components/social/ReportSheet';
 import { reportItinerary } from '@/lib/socialInteractions';
 import { MarketplaceSkeleton } from '@/components/ui/MarketplaceSkeleton';
+import { ErrorScreen } from '@/components/errors/ErrorScreen';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
+import { useGoHome } from '@/hooks/useGoHome';
 import { shareItinerary } from '@/lib/shareItinerary';
 import { recordItineraryEvent } from '@/lib/itineraryEvents';
 import { useState, useMemo, useCallback, useEffect } from 'react';
@@ -158,7 +162,7 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
   });
   const alreadyPurchased = !!ownedPurchases?.[idStr];
 
-  const { data: marketplaceData, isLoading: isLoadingItinerary } = useQuery({
+  const itineraryQuery = useQuery({
     queryKey: ['marketplace-itinerary', 'v2', idStr],
     queryFn: async () => {
       // As imagens (capa/avatar) são pré-carregadas pelo `preloadImages` abaixo,
@@ -168,6 +172,9 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
     staleTime: Infinity,
     enabled: !!idStr,
   });
+  const { data: marketplaceData, isLoading: isLoadingItinerary } = itineraryQuery;
+  const loadFailure = useLoadFailure(itineraryQuery);
+  const goHome = useGoHome();
 
   // Dono do roteiro: vem da prop ou é detectado pelos dados (evita abrir o checkout do próprio roteiro).
   const isSelf = isOwner || (!!user?.id && !!marketplaceData?.userId && marketplaceData.userId === user.id);
@@ -428,6 +435,12 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
     return () => { cancelled = true; };
   }, [itineraryData, isLoadingItinerary]);
 
+  if (loadFailure) return <LoadErrorScreen failure={loadFailure} onClose={onBack} />;
+
+  if (!isLoadingItinerary && !itineraryData) {
+    return <ErrorScreen variant="itinerary-unavailable" onAction={goHome} onClose={onBack} />;
+  }
+
   if (isLoadingItinerary || !visualsReady) {
     // Indo direto ao checkout: o mesmo loading em tela cheia dele, sem piscar o detalhe.
     if (autoOpenCheckout) {
@@ -438,19 +451,6 @@ export function MarketplaceItineraryScreen({ itineraryId, onBack, onViewPurchase
       );
     }
     return <MarketplaceSkeleton />;
-  }
-
-  if (!itineraryData) {
-    return (
-      <div className="flex flex-col h-[100dvh] items-center justify-center bg-background p-6 text-center">
-        <h2 className="text-2xl font-bold mb-2">Ops!</h2>
-        <p className="text-muted-foreground mb-2">Roteiro não encontrado.</p>
-        <p className="text-muted-foreground mb-8 text-sm">Este roteiro pode ter sido removido ou o link é inválido.</p>
-        <button onClick={onBack} className="bg-primary text-primary-foreground px-6 py-3 rounded-full font-medium w-full max-w-[200px]">
-          Voltar
-        </button>
-      </div>
-    );
   }
 
   if (showCheckout) {

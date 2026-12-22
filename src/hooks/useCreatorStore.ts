@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 import { listPublicItineraries, type PublicItinerarySearchRow } from '@/lib/itinerariesApi';
 
 export interface CreatorStoreStats {
@@ -24,7 +25,7 @@ const EMPTY_STORE: CreatorStore = {
 
 /** Roteiros à venda de um criador + os números do card "Destaques do criador". */
 export function useCreatorStore(creatorUserId: string, enabled: boolean) {
-  const { data, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: ['creator-store', creatorUserId],
     enabled: enabled && !!creatorUserId,
     staleTime: 60 * 1000,
@@ -61,5 +62,8 @@ export function useCreatorStore(creatorUserId: string, enabled: boolean) {
     },
   });
 
-  return { store: data ?? EMPTY_STORE, loading: enabled && isLoading };
+  const { data, isLoading } = query;
+  const failure = useLoadFailure(query);
+
+  return { store: data ?? EMPTY_STORE, loading: enabled && isLoading, failure };
 }

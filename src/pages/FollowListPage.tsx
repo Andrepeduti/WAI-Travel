@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams, useLocation } from 'react-router-dom';
 import { FollowListRowsSkeleton, FollowListScreen } from '@/components/screens/FollowListScreen';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BackButton } from '@/components/ui/BackButton';
+import { ErrorScreen } from '@/components/errors/ErrorScreen';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
 import { getProfileByUsername, getProfileByUserId } from '@/lib/profilesApi';
 import { useAuth } from '@/contexts/AuthContext';
+import { useGoHome } from '@/hooks/useGoHome';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 import { useSafeBack } from '@/hooks/useSafeBack';
 import { formatHandle } from '@/types/profile';
 
@@ -13,10 +17,10 @@ interface FollowListPageProps {
 }
 
 const FollowListPage = ({ initialTab }: FollowListPageProps) => {
-  const navigate = useNavigate();
   const goBack = useSafeBack();
+  const goHome = useGoHome();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const params = useParams<{ username?: string }>();
   const passed = (location.state as { friend?: { userId?: string; username?: string; name?: string; followers?: string | number; following?: number } } | null)?.friend;
 
@@ -26,30 +30,40 @@ const FollowListPage = ({ initialTab }: FollowListPageProps) => {
   });
   const [loading, setLoading] = useState(!resolved);
   const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const requestRef = useRef(0); // só a última busca pedida vale
+
+  const load = useCallback(async () => {
+    const request = ++requestRef.current;
+    const handle = params.username?.replace(/^@/, '');
+    try {
+      // Sem username na rota (/me/...): meu próprio perfil.
+      const p = handle ? await getProfileByUsername(handle) : user?.id ? await getProfileByUserId(user.id) : null;
+      if (request !== requestRef.current) return;
+      setError(null);
+      setNotFound(!p?.userId);
+      if (p?.userId) setResolved({ userId: p.userId, label: p.name });
+    } catch (e) {
+      if (request !== requestRef.current) return;
+      setError(e);
+    }
+    setLoading(false);
+  }, [params.username, user?.id]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      // Caso "meu próprio perfil" via rota /me/...
-      if (!params.username && user?.id) {
-        const p = await getProfileByUserId(user.id);
-        if (cancelled) return;
-        if (p) setResolved({ userId: p.userId, label: p.name });
-        else setNotFound(true);
-        setLoading(false);
-        return;
-      }
-      const handle = params.username?.replace(/^@/, '');
-      if (!handle) { setNotFound(true); setLoading(false); return; }
-      const p = await getProfileByUsername(handle);
-      if (cancelled) return;
-      if (p?.userId) setResolved({ userId: p.userId, label: p.name });
-      else if (!resolved) setNotFound(true);
-      setLoading(false);
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.username, user?.id]);
+    if (authLoading) return;
+    void load();
+    return () => { requestRef.current += 1; };
+  }, [load, authLoading]);
+
+  const failure = useLoadFailure({
+    data: resolved || notFound || undefined,
+    isError: !!error,
+    error,
+    refetch: load,
+  });
+
+  if (failure) return <LoadErrorScreen failure={failure} onClose={goBack} />;
 
   if (loading && !resolved) {
     return (
@@ -67,14 +81,10 @@ const FollowListPage = ({ initialTab }: FollowListPageProps) => {
     );
   }
 
-  if (notFound || !resolved) {
+  // Com os dados vindos da tela anterior dá para seguir mesmo sem achar o perfil de novo.
+  if (!resolved) {
     return (
-      <div className="min-h-screen bg-muted flex items-center justify-center">
-        <div className="w-full bg-background min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center">
-          <span className="text-base font-semibold text-foreground">Perfil não encontrado</span>
-          <button onClick={() => navigate('/home')} className="mt-2 text-sm font-medium text-primary">Voltar para o início</button>
-        </div>
-      </div>
+      <ErrorScreen variant="not-found" onAction={goHome} onClose={goBack} />
     );
   }
 

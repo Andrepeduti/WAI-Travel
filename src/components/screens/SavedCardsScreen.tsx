@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { CreditCard } from '@phosphor-icons/react/dist/csr/CreditCard';
 import { BackButton } from '@/components/ui/BackButton';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BrandBadge } from '@/components/payment/BrandBadge';
@@ -18,7 +20,9 @@ const QUERY_KEY = ['saved-cards'];
 /** Cartões salvos para pagar no app. Remover um cartão só é possível aqui (não no checkout). */
 export function SavedCardsScreen({ onBack }: SavedCardsScreenProps) {
   const queryClient = useQueryClient();
-  const { data: cards, isLoading } = useQuery({ queryKey: QUERY_KEY, queryFn: fetchSavedCards, staleTime: 0 });
+  const cardsQuery = useQuery({ queryKey: QUERY_KEY, queryFn: fetchSavedCards, staleTime: 0 });
+  const { data: cards, isLoading } = cardsQuery;
+  const loadFailure = useLoadFailure(cardsQuery);
   const [removingCard, setRemovingCard] = useState<SavedCard | null>(null);
 
   const removeMutation = useMutation({
@@ -30,6 +34,8 @@ export function SavedCardsScreen({ onBack }: SavedCardsScreenProps) {
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : 'Não foi possível remover o cartão.'),
   });
+
+  if (loadFailure) return <LoadErrorScreen failure={loadFailure} onClose={onBack} />;
 
   const renderList = () => {
     if (isLoading) {

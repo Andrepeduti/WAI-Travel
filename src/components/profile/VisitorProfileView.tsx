@@ -1,6 +1,10 @@
 import { Navigate, useNavigate } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { ErrorScreen } from '@/components/errors/ErrorScreen';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
 import { ProfileScreen } from '@/components/screens/ProfileScreen';
 import { useAuth } from '@/contexts/AuthContext';
+import { useGoHome } from '@/hooks/useGoHome';
 import { useVisitorProfile, type ProfileSeed } from '@/hooks/useProfileData';
 import type { UserItinerary } from '@/lib/itinerariesApi';
 
@@ -17,19 +21,20 @@ interface VisitorProfileViewProps {
 export function VisitorProfileView({ userId, username, seed, onBack, onItineraryClick }: VisitorProfileViewProps) {
   const navigate = useNavigate();
   const { user: authUser } = useAuth();
-  const { profile, loading, notFound } = useVisitorProfile({ userId, username }, seed);
+  const goHome = useGoHome();
+  const { profile, loading, notFound, failure } = useVisitorProfile({ userId, username }, seed);
 
   // Abrir o próprio perfil por link/busca leva à tela de "meu perfil".
   if (profile?.userId && profile.userId === authUser?.id) {
     return <Navigate to="/home" state={{ openOwnProfile: true }} replace />;
   }
 
-  if (notFound || !profile) {
+  if (failure) return <LoadErrorScreen failure={failure} onClose={onBack} />;
+  if (notFound) return <ErrorScreen variant="not-found" onAction={goHome} onClose={onBack} />;
+  if (!profile) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-background px-6 text-center">
-        <span className="text-base font-semibold text-foreground">Perfil não encontrado</span>
-        <span className="text-sm text-muted-foreground">Esse usuário pode ter saído do app.</span>
-        <button onClick={onBack} className="mt-2 text-sm font-medium text-primary">Voltar</button>
+      <div className="flex min-h-[100dvh] items-center justify-center bg-background" role="status" aria-label="Carregando perfil">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground opacity-50" />
       </div>
     );
   }

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
+import { toRequestError } from '@/lib/loadError';
 
 type NotificationsClient = typeof supabase & { from: (table: string) => any };
 
@@ -22,6 +24,31 @@ export function useNotifications() {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const requestRef = useRef(0); // só a última busca pedida vale
+
+  const load = useCallback(async () => {
+    if (!user) return;
+    const request = ++requestRef.current;
+    const { data, error: fetchError, status } = await db.from('notifications')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (request !== requestRef.current) return;
+    if (fetchError) {
+      console.error('[useNotifications] fetch failed', fetchError);
+      setError(toRequestError(fetchError, status));
+    } else {
+      setNotifications((data ?? []) as AppNotification[]);
+      setError(null);
+      setLoaded(true);
+    }
+    setLoading(false);
+  }, [user]);
+
+  const failure = useLoadFailure({ data: loaded || undefined, isError: !!error, error, refetch: load });
 
   useEffect(() => {
     if (!user) {
@@ -30,21 +57,8 @@ export function useNotifications() {
       return;
     }
 
-    let cancelled = false;
     setLoading(true);
-
-    db.from('notifications')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(50)
-      .then(({ data, error }) => {
-        if (error) console.error('[useNotifications] fetch failed', error);
-        if (!cancelled) {
-          setNotifications((data ?? []) as AppNotification[]);
-          setLoading(false);
-        }
-      });
+    void load();
 
     const channel = supabase
       .channel(`notifications:${user.id}:${Math.random().toString(36).slice(2)}`)
@@ -66,10 +80,10 @@ export function useNotifications() {
       .subscribe();
 
     return () => {
-      cancelled = true;
+      requestRef.current += 1;
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, load]);
 
   const markAsRead = async (id: string) => {
     setNotifications((prev) => prev.map((item) => item.id === id ? { ...item, read_at: item.read_at ?? new Date().toISOString() } : item));
@@ -83,6 +97,7 @@ export function useNotifications() {
   return {
     notifications,
     loading,
+    failure,
     unreadCount: notifications.filter((item) => !item.read_at).length,
     markAsRead,
   };

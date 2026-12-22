@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BackButton } from '@/components/ui/BackButton';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 import { ArrowsDownUp } from '@phosphor-icons/react/dist/csr/ArrowsDownUp';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FavoriteItineraryCard, type FavoriteItineraryCardData } from '@/components/travel/FavoriteItineraryCard';
@@ -44,7 +46,7 @@ export function SavedItinerariesScreen({ onBack, onItineraryClick, onExplore, on
   const mountedAt = useRef(Date.now());
 
   // Lista + notas numa única consulta: o skeleton só some quando TUDO está carregado.
-  const { data, dataUpdatedAt } = useQuery({
+  const favoritesQuery = useQuery({
     queryKey: [FAVORITES_LIST_QUERY_KEY, user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
@@ -55,12 +57,15 @@ export function SavedItinerariesScreen({ onBack, onItineraryClick, onExplore, on
     staleTime: 0,
     refetchOnMount: 'always',
   });
+  const { data, dataUpdatedAt, fetchStatus } = favoritesQuery;
+  const loadFailure = useLoadFailure(favoritesQuery);
 
   const saved = data?.items;
   const ratings = data?.ratings;
   // Dados do cache (de antes de abrir a tela) não contam: só vale o que foi buscado
   // depois da abertura, senão o último favoritado não apareceria.
-  const showSkeleton = !data || dataUpdatedAt < mountedAt.current;
+  // Se essa busca falhar (ou estiver sem internet), vale o cache.
+  const showSkeleton = !data || (dataUpdatedAt < mountedAt.current && fetchStatus === 'fetching');
 
   // Remove da tela assim que o coração é desmarcado (a lista do servidor é reconsultada em seguida).
   const visible = useMemo(() => {
@@ -99,6 +104,8 @@ export function SavedItinerariesScreen({ onBack, onItineraryClick, onExplore, on
     return oldestFirst ? list.reverse() : list;
   }, [saved, ratings, isFavorite, ready, oldestFirst, justSaved, onItineraryClick, onRecommendedClick]);
   const countLabel = `${visible.length} ${visible.length === 1 ? 'roteiro salvo' : 'roteiros salvos'}`;
+
+  if (loadFailure) return <LoadErrorScreen failure={loadFailure} onClose={onBack} />;
 
   return (
     <div className="min-h-[100dvh] bg-[#F3F3F3] flex flex-col">

@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { toRequestError } from '@/lib/loadError';
 import { UserItinerary, sanitizeListingTags } from './itinerariesApi';
 
 export interface MarketplaceItinerary extends UserItinerary {
@@ -21,21 +22,23 @@ export interface Review {
 /**
  * Busca os detalhes de um roteiro publicado no Marketplace, incluindo os dados do autor.
  */
+/** `null` = o roteiro não existe ou saiu da loja; falha de rede/servidor lança. */
 export async function getMarketplaceItinerary(id: string): Promise<MarketplaceItinerary | null> {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(id)) return null;
 
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from('itineraries')
     .select('*')
     .eq('id', id)
     .is('deleted_at', null)
     .maybeSingle();
 
-  if (error || !data) {
-    if (error) console.error('[marketplaceApi] getMarketplaceItinerary error', error);
-    return null;
+  if (error) {
+    console.error('[marketplaceApi] getMarketplaceItinerary error', error);
+    throw toRequestError(error, status);
   }
+  if (!data) return null;
 
   // Perfil do autor e dados da loja não dependem um do outro: busca em paralelo.
   const [{ data: profile }, { data: listing, error: listingError }] = await Promise.all([

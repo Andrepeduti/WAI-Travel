@@ -17,6 +17,8 @@ import { getDestinationDescription } from '@/lib/destinationDescriptions';
 import { getItineraryBadge, type ItineraryBadge } from '@/lib/itineraryBadge';
 import { resolveCountriesForDestinations } from '@/lib/countryResolver';
 import { resolveCoverImage } from '@/lib/coverImageResolver';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 
 interface DestinationItinerariesScreenProps {
   country: string;
@@ -78,10 +80,12 @@ export function DestinationItinerariesScreen({
   }, []);
 
   // Buscar todos os roteiros públicos do backend
-  const { data: publicItineraries, isLoading, refetch } = useQuery({
+  const itinerariesQuery = useQuery({
     queryKey: ['public-itineraries'],
     queryFn: () => listPublicItineraries(),
   });
+  const { data: publicItineraries, isLoading, refetch } = itinerariesQuery;
+  const loadFailure = useLoadFailure(itinerariesQuery);
 
   const countryItineraries = useMemo(() => {
     const needle = norm(country);
@@ -177,6 +181,8 @@ export function DestinationItinerariesScreen({
       )}
     </button>
   );
+
+  if (loadFailure) return <LoadErrorScreen failure={loadFailure} onClose={onBack} />;
 
   return (
     <div className="min-h-[100dvh] pb-8 bg-[#F3F3F3]">

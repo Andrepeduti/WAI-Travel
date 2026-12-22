@@ -8,6 +8,7 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
+import { throwIfAuthUnreachable, toRequestError } from '@/lib/loadError';
 import { rowToItinerary, type PublicItinerarySearchRow } from '@/lib/itinerariesApi';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,10 +73,12 @@ export async function removeFavorite(itineraryId: string): Promise<void> {
  * autor. Roteiros que saíram da loja ficam de fora (mas continuam salvos).
  */
 export async function listFavoriteItineraries(): Promise<PublicItinerarySearchRow[]> {
-  const userId = await currentUserId();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  throwIfAuthUnreachable(authError);
+  const userId = authData.user?.id;
   if (!userId) return [];
 
-  const { data: favs, error } = await supabase
+  const { data: favs, error, status } = await supabase
     .from('favorites')
     .select('itinerary_id, created_at')
     .eq('user_id', userId)
@@ -83,19 +86,19 @@ export async function listFavoriteItineraries(): Promise<PublicItinerarySearchRo
 
   if (error) {
     console.error('[favoritesApi] listFavoriteItineraries failed', error);
-    throw error;
+    throw toRequestError(error, status);
   }
   const ids = (favs ?? []).map((f: any) => f.itinerary_id as string);
   if (ids.length === 0) return [];
 
-  const { data: listings, error: listingsError } = await supabase
+  const { data: listings, error: listingsError, status: listingsStatus } = await supabase
     .from('itinerary_store_listing')
     .select('*, itineraries(*)')
     .in('itinerary_id', ids)
     .eq('status', 'active');
   if (listingsError) {
     console.error('[favoritesApi] listings failed', listingsError);
-    throw listingsError;
+    throw toRequestError(listingsError, listingsStatus);
   }
 
   const rows = (listings ?? []).filter((r: any) => r.itineraries && !r.itineraries.deleted_at);

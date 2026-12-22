@@ -12,6 +12,10 @@ import { Ticket } from '@phosphor-icons/react/dist/csr/Ticket';
 import { X } from '@phosphor-icons/react/dist/csr/X';
 import appleLogo from '@/assets/payment/apple-logo.png';
 import { BackButton } from '@/components/ui/BackButton';
+import { ErrorScreen } from '@/components/errors/ErrorScreen';
+import { LoadErrorScreen } from '@/components/errors/LoadErrorScreen';
+import { useGoHome } from '@/hooks/useGoHome';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PixPaymentScreen } from '@/components/screens/PixPaymentScreen';
@@ -32,11 +36,13 @@ import {
   isValidPhone,
   maskCpf,
   maskPhone,
+  paymentFailureScreen,
   quoteCheckout,
   startCardCharge,
   validateCoupon,
   type AppliedCoupon,
   type CheckoutQuote,
+  type PaymentFailureScreen,
   type PaymentMethod,
   type PaymentReceipt,
   type SavedCard,
@@ -189,7 +195,7 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
   const [method, setMethod] = useState<CheckoutMethod | null>(null);
 
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
-  const [quoteError, setQuoteError] = useState('');
+  const [quoteError, setQuoteError] = useState<{ message: string; status?: number } | null>(null);
   const [quoteLoaded, setQuoteLoaded] = useState(false); // true após a 1ª resposta (ok ou erro)
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [couponSheet, setCouponSheet] = useState(false);
@@ -219,6 +225,9 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
   const cardRef = useRef<AbacateCardFormHandle>(null);
   const [submitting, setSubmitting] = useState(false);
   const [processing, setProcessing] = useState(false);
+  // Tela de erro da cobrança. Fica por cima do checkout, que guarda o que já foi preenchido.
+  const [failure, setFailure] = useState<PaymentFailureScreen | null>(null);
+  const goHome = useGoHome();
 
   // Cartões salvos (null = ainda carregando) e escolha atual: id salvo ou NEW_CARD.
   const [savedCards, setSavedCards] = useState<SavedCard[] | null>(null);
@@ -246,9 +255,11 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
 
   useEffect(() => {
     let cancelled = false;
-    void fetchSavedCards().then((cards) => {
-      if (!cancelled) setSavedCards(cards);
-    });
+    void fetchSavedCards()
+      .catch((): SavedCard[] => []) // sem os cartões salvos ainda dá para pagar
+      .then((cards) => {
+        if (!cancelled) setSavedCards(cards);
+      });
     return () => {
       cancelled = true;
     };
@@ -259,26 +270,40 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
   const couponCode = couponAllowed ? coupon?.code ?? null : null;
 
   // Cotação vinda do servidor (refeita quando o cupom muda).
-  useEffect(() => {
-    let cancelled = false;
-    setQuoteError('');
-    quoteCheckout({ itineraryId: itinerary.id, couponCode })
-      .then((q) => {
-        if (!cancelled) {
-          setQuote(q);
-          setQuoteLoaded(true);
-        }
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setQuoteError(e instanceof Error ? e.message : 'Não foi possível carregar os valores.');
-          setQuoteLoaded(true);
-        }
+  const quoteRequest = useRef(0); // só a última cotação pedida vale
+  const loadQuote = useCallback(async () => {
+    const request = ++quoteRequest.current;
+    setQuoteError(null);
+    try {
+      const q = await quoteCheckout({ itineraryId: itinerary.id, couponCode });
+      if (request !== quoteRequest.current) return;
+      setQuote(q);
+    } catch (e) {
+      if (request !== quoteRequest.current) return;
+      setQuoteError({
+        message: e instanceof Error ? e.message : 'Não foi possível carregar os valores.',
+        status: (e as { status?: number }).status,
       });
-    return () => {
-      cancelled = true;
-    };
+    }
+    setQuoteLoaded(true);
   }, [itinerary.id, couponCode]);
+
+  useEffect(() => {
+    void loadQuote();
+    return () => {
+      quoteRequest.current += 1;
+    };
+  }, [loadQuote]);
+
+  const itineraryUnavailable = !quote && quoteError?.status === 404;
+  // Rede/servidor fora: tela de erro. Regras do pedido (4xx) continuam explicadas no botão.
+  const quoteStatus = quoteError?.status ?? 0;
+  const quoteFailure = useLoadFailure({
+    data: quote ?? undefined,
+    isError: !!quoteError && (quoteStatus === 0 || quoteStatus >= 500),
+    error: quoteError,
+    refetch: loadQuote,
+  });
 
   const installmentOption = useMemo(
     () => quote?.installments.find((i) => i.count === installments) ?? quote?.installments[0],
@@ -351,6 +376,13 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
     if (!submitting && !processing) onBack();
   }, [onBack, submitting, processing]);
 
+  /** Cobrança que falhou: tela de erro ou, quando a mensagem já diz o que corrigir, toast. */
+  const showPaymentError = (e: unknown, paidWith: PaymentMethod) => {
+    const screen = paymentFailureScreen(e, paidWith);
+    if (screen) setFailure(screen);
+    else toast.error(e instanceof Error ? e.message : 'Não foi possível concluir o pagamento. Tente novamente.');
+  };
+
   const handleConfirm = async () => {
     if (!method || !canConfirm) return;
     if (method === 'pix') {
@@ -395,11 +427,14 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
       }
       onPaid(receipt);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Não foi possível concluir o pagamento. Tente novamente.');
+      showPaymentError(e, 'card');
       setProcessing(false);
       setSubmitting(false);
     }
   };
+
+  if (itineraryUnavailable) return <ErrorScreen variant="itinerary-unavailable" onAction={goHome} onClose={onBack} />;
+  if (quoteFailure) return <LoadErrorScreen failure={quoteFailure} onClose={onBack} />;
 
   if (step === 'pix') {
     if (processing) return <PurchaseProcessingScreen />;
@@ -411,6 +446,10 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
         onExpired={() => {
           toast.error('O tempo do Pix expirou. Gere um novo código.');
           setStep('cart');
+        }}
+        onError={(e) => {
+          setStep('cart');
+          showPaymentError(e, 'pix');
         }}
         onPaid={(receipt) => {
           setProcessing(true);
@@ -751,7 +790,7 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
             style={canConfirm ? { background: '#9DCC36', color: '#141530' } : { background: '#B6B6B6', color: '#7F7F7F' }}
           >
             {quoteError
-              ? quoteError
+              ? quoteError.message
               : submitting
                 ? 'Processando…'
                 : method === 'apple'
@@ -860,6 +899,15 @@ export function CheckoutScreen({ itinerary, onBack, onPaid }: CheckoutScreenProp
       </div>
 
       {processing && <PurchaseProcessingScreen />}
+
+      {failure && (
+        <ErrorScreen
+          variant={failure}
+          // "Tentar novamente" volta ao checkout: uma nova cobrança só sai quando a pessoa confirmar.
+          onAction={failure === 'itinerary-unavailable' ? goHome : () => setFailure(null)}
+          onClose={failure === 'itinerary-unavailable' ? onBack : () => setFailure(null)}
+        />
+      )}
     </>
   );
 }

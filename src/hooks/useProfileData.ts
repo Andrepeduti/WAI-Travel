@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useIsSeller } from '@/hooks/useUserGoals';
+import { useLoadFailure } from '@/hooks/useLoadFailure';
 import { getProfileByUserId, getProfileByUsername } from '@/lib/profilesApi';
 import { supabase } from '@/integrations/supabase/client';
 import { PROFILE_BADGE_QUERY_KEY, PROFILE_QUERY_KEY } from '@/lib/queryKeys';
@@ -80,13 +81,17 @@ interface VisitorProfileRef {
 export function useVisitorProfile(ref: VisitorProfileRef, seed?: ProfileSeed) {
   const key = ref.userId || ref.username || '';
 
-  const { data, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: [PROFILE_QUERY_KEY, key],
     enabled: !!key,
     staleTime: 30 * 1000,
     queryFn: () => (ref.userId ? getProfileByUserId(ref.userId) : getProfileByUsername(ref.username!)),
   });
+  const { data, isLoading } = query;
+  const loadFailure = useLoadFailure(query);
 
   const profile = data ?? (seed ? seedToProfile(seed) : null);
-  return { profile, loading: !!key && isLoading, notFound: !isLoading && !profile };
+  // Com o `seed` já dá para mostrar algo: a falha só vale quando não há perfil nenhum.
+  const failure = profile ? null : loadFailure;
+  return { profile, loading: !!key && isLoading, failure, notFound: !isLoading && !profile && !failure };
 }
